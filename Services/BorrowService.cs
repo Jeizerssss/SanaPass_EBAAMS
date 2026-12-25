@@ -42,6 +42,7 @@ namespace SanaPass_EBAAMS.Services
 
                 if (request == null ||
                     !IsAvailable(_equipmentRepository.getById(request.equipmentID)) ||
+                    IsHeld(request) ||
                     !_requestRepository.updateStatus(requestID, "Pending Release") ||
                     !Log(requestID, handledBy, "REQUEST_APPROVED"))
                 {
@@ -59,7 +60,7 @@ namespace SanaPass_EBAAMS.Services
 
             using (var scope = BorrowRules.Transaction())
             {
-                var request = Find(requestID, handledBy, "Pending Approval", "Pending");
+                var request = Find(requestID, handledBy, "Pending Approval", "Pending", "Pending Release");
 
                 if (request == null)
                 {
@@ -175,6 +176,17 @@ namespace SanaPass_EBAAMS.Services
                 statuses.Contains(request.rStatus, StringComparer.OrdinalIgnoreCase)
                     ? request
                     : null;
+        }
+
+        // One approved or issued request at a time holds an item.
+        private bool IsHeld(Request request)
+        {
+            return _requestRepository.getAll().Any(other =>
+                other.equipmentID == request.equipmentID &&
+                other.requestID != request.requestID &&
+                (other.rStatus == "Pending Release" ||
+                 other.rStatus == "Pending Return" ||
+                 other.rStatus == "Issued"));
         }
 
         private static bool IsAvailable(Equipment equipment)

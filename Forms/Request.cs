@@ -267,7 +267,7 @@ namespace SanaPass_EBAAMS.Forms
 
             bool awaiting = statuses.Any(status => status == "Pending" || status == "Pending Approval");
             btnAApproveAll.Enabled = awaiting;
-            _btnReject.Enabled = awaiting;
+            _btnReject.Enabled = awaiting || statuses.Contains("Pending Release");
             _btnRelease.Enabled = statuses.Contains("Pending Release");
             btnAReturnAll.Enabled = statuses.Contains("Pending Return") || statuses.Contains("Issued");
             btnARequestDetails.Enabled = statuses.Count > 0;
@@ -368,7 +368,7 @@ namespace SanaPass_EBAAMS.Forms
             LoadBorrowRequests();
             MessageBox.Show(
                 $"Completed {updated} of {selected.Count}. Requests in the wrong status, " +
-                "or for equipment that is not available, were skipped.",
+                "or for equipment that is unavailable or already held, were skipped.",
                 "Requests Updated",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }

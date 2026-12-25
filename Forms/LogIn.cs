@@ -141,7 +141,7 @@ namespace SanaPass_EBAAMS
 
                 if (employeeRole.Equals("Admin", StringComparison.OrdinalIgnoreCase))
                 {
-                    Access.SignIn(Access.Admin, employee.employeeID);
+                    Access.SignIn(Access.Admin, employee.employeeID, loggedInUser.userID);
                     ASUI dashboard =
                         new ASUI(
                             _equipmentService,
@@ -163,7 +163,7 @@ namespace SanaPass_EBAAMS
                 }
                 else if (employeeRole.Equals("Staff", StringComparison.OrdinalIgnoreCase))
                 {
-                    Access.SignIn(Access.Staff, employee.employeeID);
+                    Access.SignIn(Access.Staff, employee.employeeID, loggedInUser.userID);
                     SSUI staffDashboard =
                     new SSUI(
                         _equipmentService,
@@ -199,7 +199,7 @@ namespace SanaPass_EBAAMS
                 return;
             }
 
-            Access.SignIn(Access.Borrower);
+            Access.SignIn(Access.Borrower, 0, loggedInUser.userID);
 
             BSUI userDashboard =
             new BSUI(

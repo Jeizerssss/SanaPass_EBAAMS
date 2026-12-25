@@ -80,6 +80,13 @@ namespace SanaPass_EBAAMS.Services
 
             if (user == null) return false;
 
+            // Administrators cannot disable or demote their own account.
+            if (user.userID == Access.UserID &&
+                (user.uStatus != "Active" || user.uRole != "Employee"))
+            {
+                return false;
+            }
+
             if (!string.IsNullOrEmpty(newPassword))
             {
                 if (newPassword.Length < 8) return false;

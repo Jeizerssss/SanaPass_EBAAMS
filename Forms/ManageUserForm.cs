@@ -76,6 +76,15 @@ namespace SanaPass_EBAAMS.Forms
         {
             string role = (string)_role.SelectedItem;
 
+            // Checked before anything is saved, so no admin can lock themselves out.
+            if (_user.userID == Access.UserID &&
+                (role != "Admin" || (string)_status.SelectedItem != "Active"))
+            {
+                MessageBox.Show("You cannot deactivate or change the role of your own account.",
+                    "Not Allowed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             // Left blank, the current password is kept.
             if (_password.Text.Length > 0 && _password.Text.Length < 8)
             {
