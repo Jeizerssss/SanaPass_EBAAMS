@@ -28,14 +28,6 @@ namespace SanaPass_EBAAMS.Forms
             InitializeComponent();
             btnDelete.Click += btnDelete_Click;
             btnDelete.Text = "Retire";
-            Theme.Dialog(this, "EQUIPMENT DETAILS",
-                new (string, Control)[]
-                {
-                    ("ID", txtEquipmentID), ("Name", textName), ("Description", textEquipmentDescription),
-                    ("Category", textCategory), ("Location", textLocation),
-                    ("Status", textStatus), ("Condition", textCondition)
-                },
-                btnBack, btnDelete, btnEdit);
         }
 
         public ViewEquipmentForm(
@@ -46,18 +38,21 @@ namespace SanaPass_EBAAMS.Forms
         {
             _isAdmin = isAdmin;
 
-            if (!isAdmin)
-            {
-                // Staff update status and condition only; retiring is an admin action.
-                btnDelete.Visible = false;
-                btnBack.Location = btnDelete.Location;
-            }
-
             _equipmentID = equipmentID;
             _equipmentService = equipmentService
                 ?? throw new ArgumentNullException(nameof(equipmentService));
 
             LoadEquipmentDetails(_equipmentID);
+
+            // Laid out after loading, so long descriptions get the room they need.
+            Text = "Equipment details";
+            Details.Layout(this, $"Equipment #{equipmentID}", () => textName.Text, () => textStatus.Text,
+                new (string, Control)[]
+                {
+                    ("Category", textCategory), ("Location", textLocation),
+                    ("Condition", textCondition), ("Description", textEquipmentDescription)
+                },
+                isAdmin ? new[] { btnBack, btnDelete, btnEdit } : new[] { btnBack, btnEdit });
         }
 
         private void LoadEquipmentDetails(int id)

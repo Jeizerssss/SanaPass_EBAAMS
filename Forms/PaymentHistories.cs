@@ -142,11 +142,18 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            MessageBox.Show(
-                $"Payment #{payment.paymentHistoriesID}\nPayer: {PayerName(payment.userID)}\nType: {payment.pHType}\n" +
-                $"Amount received: {payment.amountReceived:C2}\nAccount balance: {payment.accountBalance:C2}\n" +
-                $"Remaining balance: {payment.remainingBalance:C2}\nDate: {payment.pDate:g}",
-                "Payment Details", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            using (var window = Details.Create($"Payment #{payment.paymentHistoriesID}", PayerName(payment.userID), null,
+                new (string, string)[]
+                {
+                    ("Amount received", $"PHP {payment.amountReceived:N2}"),
+                    ("Balance before", $"PHP {payment.accountBalance:N2}"),
+                    ("Still owed", $"PHP {payment.remainingBalance:N2}"),
+                    ("Method", payment.pHType),
+                    ("Date", payment.pDate.ToString("MMMM d, yyyy  h:mm tt"))
+                }))
+            {
+                window.ShowDialog(this);
+            }
         }
 
         private void btnPaymentHistoriesExport_Click(object sender, EventArgs e)

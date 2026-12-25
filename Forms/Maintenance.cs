@@ -91,20 +91,18 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            string details =
-                $"Maintenance #{record.maintenanceID}\nEquipment ID: {record.equipmentID}\nDate: {record.mDate:g}\n" +
-                $"Status: {record.mStatus}\nDescription: {record.mDesc}";
+            var complete = new Button { Text = "Mark as completed", DialogResult = DialogResult.OK };
+            string item = _equipmentService.getEquipmentById(record.equipmentID)?.eName;
 
-            if (record.mStatus == "Completed")
+            using (var window = Details.Create($"Maintenance #{record.maintenanceID}", item, record.mStatus,
+                new (string, string)[]
+                {
+                    ("Date logged", record.mDate.ToString("MMMM d, yyyy")),
+                    ("Issue", record.mDesc)
+                },
+                record.mStatus == "Completed" ? new Button[0] : new[] { complete }))
             {
-                MessageBox.Show(details, "Maintenance Details", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            if (MessageBox.Show(details + "\n\nMark this maintenance as completed?", "Maintenance Details",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
-            {
-                return;
+                if (window.ShowDialog(this) != DialogResult.OK) return;
             }
 
             using (var scope = BorrowRules.Transaction())

@@ -57,51 +57,48 @@ namespace SanaPass_EBAAMS.Helpers
                 var area = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
                 Fill(e.Graphics, area, 10, back, primary || !button.Enabled ? (Color?)null : Theme.Line);
                 TextRenderer.DrawText(e.Graphics, button.Text, Theme.Bold, area, text,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                    (button.UseMnemonic ? TextFormatFlags.Default : TextFormatFlags.NoPrefix));
                 if (button.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(area, -4, -4));
             };
         }
 
-        // The current page is a white pill, so it is marked by shape and weight, not color alone.
-        public static void Sidebar(string initials, Button account, params (Button Button, string Glyph)[] items)
+        // Menu across the top: the current page is a white pill; the account shows initials.
+        public static void TopMenu(string initials, Button account, params Button[] pages)
         {
-            foreach (var (button, glyph) in items.Concat(new[] { (account, (string)null) }))
+            foreach (var button in pages.Concat(new[] { account }))
             {
                 bool hover = false;
-                // The focus outline is for keyboard users, so it appears only after tabbing.
                 bool tabbed = false;
-                button.KeyUp += (sender, e) => { if (e.KeyCode == Keys.Tab) { tabbed = true; button.Invalidate(); } };
-                button.Leave += (sender, e) => { tabbed = false; button.Invalidate(); };
                 button.MouseEnter += (sender, e) => { hover = true; button.Invalidate(); };
                 button.MouseLeave += (sender, e) => { hover = false; button.Invalidate(); };
+                button.KeyUp += (sender, e) => { if (e.KeyCode == Keys.Tab) { tabbed = true; button.Invalidate(); } };
+                button.Leave += (sender, e) => { tabbed = false; button.Invalidate(); };
                 button.Paint += (sender, e) =>
                 {
                     bool active = button.BackColor.ToArgb() == Theme.ActiveItem.ToArgb();
                     var g = e.Graphics;
                     g.Clear(Theme.Maroon);
-                    var pill = new Rectangle(0, 2, button.Width - 1, button.Height - 5);
+                    var pill = new Rectangle(0, 1, button.Width - 1, button.Height - 3);
 
                     if (active) Fill(g, pill, 20, Color.White);
                     else if (hover) Fill(g, pill, 20, Theme.ActiveItem);
 
                     Color color = active ? Theme.Maroon : Color.FromArgb(244, 226, 226);
+                    var label = pill;
 
-                    if (glyph == null)
+                    if (button == account)
                     {
-                        var circle = new Rectangle(10, (button.Height - 28) / 2, 28, 28);
+                        var circle = new Rectangle(6, (button.Height - 28) / 2, 28, 28);
                         Fill(g, circle, 14, Theme.Gold);
                         TextRenderer.DrawText(g, initials, Small, circle, Theme.Ink,
                             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                    }
-                    else
-                    {
-                        TextRenderer.DrawText(g, glyph, Icons, new Rectangle(10, 0, 30, button.Height), color,
-                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                        label = new Rectangle(40, 0, button.Width - 44, button.Height);
                     }
 
-                    TextRenderer.DrawText(g, button.Text, active ? Theme.Bold : Theme.Body,
-                        new Rectangle(48, 0, button.Width - 52, button.Height), color,
-                        TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                    TextRenderer.DrawText(g, button.Text, active ? Theme.Bold : Theme.Body, label, color,
+                        TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
+                        (button == account ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter));
                     if (tabbed && button.Focused) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(pill, -5, -5));
                 };
             }

@@ -188,25 +188,17 @@ namespace SanaPass_EBAAMS.Forms
 
         private static Form BuildDetails(User user)
         {
-            var dialog = new Form { Text = "User Details" };
-            var close = new Button { Text = "Close", DialogResult = DialogResult.Cancel };
             string name = string.Join(" ", new[] { user.uFName, user.uMName, user.uLName }
                 .Where(part => !string.IsNullOrWhiteSpace(part)));
 
-            Theme.Dialog(dialog, "USER DETAILS",
-                new (string, Control)[]
+            return Details.Create($"User #{user.userID}", name, user.uStatus,
+                new (string, string)[]
                 {
-                    ("User ID", new Label { Text = user.userID.ToString() }),
-                    ("Username", new Label { Text = user.username }),
-                    ("Name", new Label { Text = name }),
-                    ("Email", new Label { Text = user.EmailDisplay }),
-                    ("Contact number", new Label { Text = user.ContactDisplay }),
-                    ("Role", new Label { Text = user.RoleDisplay }),
-                    ("Status", new Label { Text = user.uStatus })
-                },
-                close);
-            dialog.CancelButton = close;
-            return dialog;
+                    ("Username", user.username),
+                    ("Role", user.RoleDisplay),
+                    ("Email", user.EmailDisplay),
+                    ("Contact number", user.ContactDisplay)
+                });
         }
 
         private void btnAddUser_Click(object sender, EventArgs e)

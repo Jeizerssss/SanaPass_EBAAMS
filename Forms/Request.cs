@@ -256,12 +256,23 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            MessageBox.Show(
-                $"Request: #{request.requestID}\nBorrower: {request.userID}\nEquipment: {request.equipmentID}\n" +
-                $"Date: {request.rDate:g}\nLocation: {request.rLocation}\nStatus: {request.rStatus}\nPurpose: {request.rDesc}",
-                "Request Details",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+            _equipmentNames.TryGetValue(request.equipmentID, out string item);
+            _borrowerNames.TryGetValue(request.userID, out string borrower);
+            string place = int.TryParse(request.rLocation, out int locationID)
+                ? new LocationRepository(new MySqlConnectionFactory()).getById(locationID)?.lName
+                : request.rLocation;
+
+            using (var window = Details.Create($"Borrow request #{request.requestID}", item, request.rStatus,
+                new (string, string)[]
+                {
+                    ("Borrower", borrower),
+                    ("Borrow date", request.rDate.ToString("MMMM d, yyyy")),
+                    ("Location", place),
+                    ("Purpose", request.rDesc)
+                }))
+            {
+                window.ShowDialog(this);
+            }
         }
 
         private void UpdateActions()
@@ -328,8 +339,13 @@ namespace SanaPass_EBAAMS.Forms
                     MessageBoxButtons.YesNoCancel,
                     MessageBoxIcon.Question);
 
-                return damaged != DialogResult.Cancel &&
-                    _borrowService.processReturn(
+                if (damaged == DialogResult.Cancel)
+                {
+                    _cancelled.Add(request.requestID);
+                    return false;
+                }
+
+                return _borrowService.processReturn(
                         request.requestID,
                         _handledBy,
                         damaged == DialogResult.Yes ? "Damaged" : "Good",
@@ -370,13 +386,79 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            int updated = selected.Count(run);
+            _cancelled.Clear();
+            var failed = selected.Where(request => !run(request)).ToList();
             LoadBorrowRequests();
-            MessageBox.Show(
-                $"Completed {updated} of {selected.Count}. Requests in the wrong status, " +
-                "or for equipment that is unavailable or already held, were skipped.",
-                "Requests Updated",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ReportResult(action, selected.Count - failed.Count,
+                failed.Where(request => !_cancelled.Contains(request.requestID)).ToList());
+        }
+
+        // Returns the user backed out of; they are not failures.
+        private readonly HashSet<int> _cancelled = new HashSet<int>();
+
+        // Says what happened, and for anything skipped, why.
+        private void ReportResult(string action, int done, List<SanaPass_EBAAMS.Models.Request> skipped)
+        {
+            if (done == 0 && skipped.Count == 0)
+            {
+                return;
+            }
+
+            string past = action == "approve" ? "approved"
+                : action == "reject" ? "rejected"
+                : action == "release" ? "released"
+                : "returned";
+            var lines = new List<string>();
+
+            if (done > 0)
+            {
+                lines.Add(done == 1 ? $"Request {past}." : $"{done} requests {past}.");
+            }
+
+            if (skipped.Count > 0)
+            {
+                if (done > 0) lines.Add("");
+                lines.Add($"Not {past}:");
+                var items = new EquipmentRepository(new MySqlConnectionFactory()).getAll()
+                    .ToDictionary(item => item.equipmentID);
+
+                foreach (var request in skipped)
+                {
+                    items.TryGetValue(request.equipmentID, out Equipment item);
+                    _borrowerNames.TryGetValue(request.userID, out string borrower);
+                    lines.Add($"• {item?.eName} ({borrower}): {SkipReason(action, request.requestID, item)}");
+                }
+            }
+
+            MessageBox.Show(string.Join(Environment.NewLine, lines), "Requests", MessageBoxButtons.OK,
+                skipped.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+        }
+
+        private string SkipReason(string action, int requestID, Equipment item)
+        {
+            string status = _requests.FirstOrDefault(r => r.requestID == requestID)?.rStatus;
+            bool awaiting = status == "Pending" || status == "Pending Approval";
+            bool rightStatus =
+                action == "approve" ? awaiting :
+                action == "reject" ? awaiting || status == "Pending Release" :
+                action == "release" ? status == "Pending Release" :
+                status == "Pending Return" || status == "Issued";
+
+            if (!rightStatus)
+            {
+                return action == "release" && awaiting
+                    ? "it has not been approved yet."
+                    : $"its status is {status}.";
+            }
+
+            if ((action == "approve" || action == "release") && item?.eStatus != "Available")
+            {
+                return $"the item is {item?.eStatus}.";
+            }
+
+            return action == "approve"
+                ? "the item is already held by another request."
+                : "the change could not be saved.";
         }
 
         private void lblARequest_Click(object sender, EventArgs e)

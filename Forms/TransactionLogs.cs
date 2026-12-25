@@ -231,10 +231,28 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            MessageBox.Show(
-                $"Log #{log.transactionLogID}\nTransaction: {log.tlType}\nRequest: {log.requestID}\nEquipment: {log.equipmentID}\n" +
-                $"Handled by: {Account(log)}\nDate: {log.tlDate:g}",
-                "Transaction Details", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            // Borrowing entries record the request, so the item comes from there.
+            int equipmentID = log.equipmentID > 0 || log.requestID <= 0
+                ? log.equipmentID
+                : new RequestRepository(new MySqlConnectionFactory()).getById(log.requestID)?.equipmentID ?? 0;
+            string item = equipmentID > 0
+                ? new EquipmentRepository(new MySqlConnectionFactory()).getById(equipmentID)?.eName
+                : null;
+            // "EQUIPMENT_ISSUED" reads better as "Equipment issued".
+            string what = (log.tlType ?? "").Replace('_', ' ').ToLower();
+            if (what.Length > 0) what = char.ToUpper(what[0]) + what.Substring(1);
+
+            using (var window = Details.Create($"Log #{log.transactionLogID}", what, null,
+                new (string, string)[]
+                {
+                    ("Handled by", Account(log)),
+                    ("Request", log.requestID > 0 ? $"#{log.requestID}" : "None"),
+                    ("Equipment", item ?? "None"),
+                    ("Date", log.tlDate.ToString("MMMM d, yyyy  h:mm tt"))
+                }))
+            {
+                window.ShowDialog(this);
+            }
         }
 
         private void btnPaymentHistoriesExport_Click(object sender, EventArgs e)

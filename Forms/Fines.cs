@@ -302,11 +302,17 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            MessageBox.Show(
-                $"Fine #{fine.fineID}\nBorrower: {BorrowerName(fine)}\nRequest: {fine.requestID}\nAmount: {fine.amount:C2}\n" +
-                $"Balance: {_fineService.getBalance(fine):C2}\n" +
-                $"Issued: {fine.fDate:g}\nStatus: {fine.fineStatus}",
-                "Fine Details", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            using (var window = Details.Create($"Fine #{fine.fineID}", BorrowerName(fine), fine.fineStatus,
+                new (string, string)[]
+                {
+                    ("Request", $"#{fine.requestID}"),
+                    ("Amount", $"PHP {fine.amount:N2}"),
+                    ("Balance", $"PHP {_fineService.getBalance(fine):N2}"),
+                    ("Issued", fine.fDate.ToString("MMMM d, yyyy  h:mm tt"))
+                }))
+            {
+                window.ShowDialog(this);
+            }
         }
     }
 }

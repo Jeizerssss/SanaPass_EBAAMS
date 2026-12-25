@@ -29,14 +29,15 @@ namespace SanaPass_EBAAMS.Forms
             _userService = userService
                 ?? throw new ArgumentNullException(nameof(userService));
 
-            Theme.Dialog(this, "USER DETAILS",
+            LoadUserDetails();
+            Text = "My profile";
+            Details.Layout(this, "My profile", () => txtName.Text, () => txtUserStatus.Text,
                 new (string, Control)[]
                 {
-                    ("Name", txtName), ("ID", txtUserID), ("Username", txtUsername), ("Email", txtUserEmail),
-                    ("Contact No.", txtUserContactNo), ("Status", txtUserStatus), ("Role", txtUserRole)
+                    ("Username", txtUsername), ("User ID", txtUserID), ("Role", txtUserRole),
+                    ("Email", txtUserEmail), ("Contact number", txtUserContactNo)
                 },
-                btnEditProfile, btnChangePassword);
-            LoadUserDetails();
+                btnChangePassword, btnEditProfile);
         }
 
         private void LoadUserDetails()

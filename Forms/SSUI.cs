@@ -85,13 +85,10 @@ namespace SanaPass_EBAAMS.Forms
                 currentUser
                 ?? throw new ArgumentNullException(nameof(currentUser));
 
-            string initials = string.Concat(new[] { _currentUser.uFName, _currentUser.uLName }
-                .Where(part => !string.IsNullOrWhiteSpace(part))
-                .Select(part => part.Trim().Substring(0, 1).ToUpper()));
-            Modern.Sidebar(initials, btnProfile,
+            Theme.SidebarIcons(
                 (btnDashboard, "\uE80F"), (btnRequests, "\uE8FD"), (btnEquipment, "\uE7F8"),
                 (btnPaymentHistories, "\uE8C7"), (btnFines, "\uE7BA"), (btnMaintenance, "\uE90F"),
-                (btnLogout, "\uF3B1"));
+                (btnProfile, "\uE77B"), (btnLogout, "\uF3B1"));
         }
 
         private void SSUI_Load(object sender, EventArgs e)
@@ -99,7 +96,7 @@ namespace SanaPass_EBAAMS.Forms
             if (_currentUser != null)
             {
                 string displayName = !string.IsNullOrEmpty(_currentUser.username) ? _currentUser.username : "Admin";
-                btnProfile.Text = displayName;
+                btnProfile.Text = $"Profile ({displayName})";
             }
             else
             {
@@ -136,6 +133,7 @@ namespace SanaPass_EBAAMS.Forms
             if (!(userControl is StaffHome))
             {
                 Theme.Minimal(userControl);
+                Theme.Breathe(userControl);
                 Modern.Restyle(userControl);
             }
             panelContainer.Controls.Add(userControl);
