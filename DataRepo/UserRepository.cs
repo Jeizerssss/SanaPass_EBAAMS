@@ -124,9 +124,9 @@ namespace SanaPass_EBAAMS.DataRepo
 
                 const string query = @"
                     INSERT INTO Users
-                        (username, uPassword, uLName, uFName, uMName, email, contactNo, uRole)
+                        (username, uPassword, uLName, uFName, uMName, email, contactNo, uRole, uStatus)
                     VALUES
-                        (@username, @uPassword, @uLName, @uFName, @uMName, @email, @contactNo, @uRole)";
+                        (@username, @uPassword, @uLName, @uFName, @uMName, @email, @contactNo, @uRole, @uStatus)";
 
                 using (var cmd = new MySqlCommand(query, conn))
                 {
@@ -143,71 +143,13 @@ namespace SanaPass_EBAAMS.DataRepo
                 conn.Open();
                 var query = @"UPDATE Users SET username = @username, uPassword = @uPassword, uLName = @uLName, 
                               uFName = @uFName, uMName = @uMName, email = @email, contactNo = @contactNo, 
-                              uRole = @uRole WHERE userID = @userID";
+                              uRole = @uRole, uStatus = @uStatus WHERE userID = @userID";
                 var cmd = new MySqlCommand(query, conn);
                 cmd.Parameters.AddWithValue("@userID", user.userID);
                 BindParameters(cmd, user);
                 return cmd.ExecuteNonQuery() > 0;
             }
         }
-        public bool register(User user)
-        {
-            if (user == null)
-            {
-                throw new ArgumentNullException(nameof(user));
-            }
-
-            if (!string.IsNullOrEmpty(user.password))
-            {
-                user.password =
-                    PasswordHelper.HashPassword(user.password);
-            }
-
-            using (var conn = _connectionFactory.CreateConnection())
-            {
-                conn.Open();
-
-                const string query = @"
-                    INSERT INTO Users
-                        (
-                            username,
-                            uPassword,
-                            uLName,
-                            uFName,
-                            uMName,
-                            email,
-                            contactNo,
-                            uStatus,
-                            uRole
-                        )
-                    VALUES
-                        (
-                            @username,
-                            @uPassword,
-                            @uLName,
-                            @uFName,
-                            @uMName,
-                            @email,
-                            @contactNo,
-                            @uStatus,
-                            @uRole
-                        )";
-
-                using (var cmd = new MySqlCommand(query, conn))
-                {
-                    BindParameters(cmd, user);
-
-                    cmd.Parameters.AddWithValue(
-                        "@uStatus",
-                        string.IsNullOrWhiteSpace(user.uStatus)
-                            ? "Pending"
-                            : user.uStatus);
-
-                    return cmd.ExecuteNonQuery() > 0;
-                }
-            }
-        }
-
         public bool delete(int userID)
         {
             using (var conn = _connectionFactory.CreateConnection())
@@ -309,6 +251,9 @@ namespace SanaPass_EBAAMS.DataRepo
             cmd.Parameters.AddWithValue("@email", user.uEmail ?? (object)DBNull.Value);
             cmd.Parameters.AddWithValue("@contactNo", user.uContactNumber ?? (object)DBNull.Value);
             cmd.Parameters.AddWithValue("@uRole", user.uRole ?? (object)DBNull.Value);
+            cmd.Parameters.AddWithValue(
+                "@uStatus",
+                string.IsNullOrWhiteSpace(user.uStatus) ? "Pending" : user.uStatus);
         }
     }
 }

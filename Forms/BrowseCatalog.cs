@@ -1,4 +1,5 @@
-﻿using SanaPass_EBAAMS.Interfaces;
+﻿using SanaPass_EBAAMS.Helpers;
+using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
 using System;
 using System.Collections.Generic;
@@ -16,12 +17,12 @@ namespace SanaPass_EBAAMS.Forms
 
         private TextBox txtSearch;
         private TextBox txtPurpose;
+        private DateTimePicker dtpBorrow;
         private Button btnSearch;
         private Button btnRefresh;
         private Button btnRequest;
         private DataGridView dgvCatalog;
-        private Label lblTitle;
-
+        
         public BrowseCatalog()
         {
             InitializeInterface();
@@ -51,107 +52,44 @@ namespace SanaPass_EBAAMS.Forms
         private void InitializeInterface()
         {
             Dock = DockStyle.Fill;
-            BackColor = Color.White;
 
-            lblTitle = new Label
+            txtSearch = new TextBox();
+            txtPurpose = new TextBox();
+            dtpBorrow = new DateTimePicker
             {
-                Dock = DockStyle.Top,
-                Height = 55,
-                Text = "Browse Equipment Catalog",
-                Font = new Font(
-                    "Microsoft Sans Serif",
-                    20F,
-                    FontStyle.Bold),
-                ForeColor = Color.Maroon,
-                Padding = new Padding(15, 10, 0, 0)
+                Format = DateTimePickerFormat.Short,
+                MinDate = DateTime.Today,
+                Value = DateTime.Today
             };
-
-            Panel searchPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 55,
-                Padding = new Padding(15, 8, 15, 8)
-            };
-
-            txtSearch = new TextBox
-            {
-                Dock = DockStyle.Fill,
-                Font = new Font(
-                    "Microsoft Sans Serif",
-                    11F),
-                Text = "Search equipment..."
-            };
-
-            btnRefresh = new Button
-            {
-                Dock = DockStyle.Right,
-                Width = 90,
-                Text = "Refresh",
-                BackColor = Color.White
-            };
-
-            btnSearch = new Button
-            {
-                Dock = DockStyle.Right,
-                Width = 90,
-                Text = "Search",
-                BackColor = Color.White
-            };
+            var lblBorrow = new Label { Text = "Borrow date:" };
+            btnSearch = new Button { Text = "Search" };
+            btnRefresh = new Button { Text = "Refresh" };
+            btnRequest = new Button { Text = "Request Selected" };
+            dgvCatalog = new DataGridView { AutoGenerateColumns = false, MultiSelect = false };
 
             btnRefresh.Click += btnRefresh_Click;
             btnSearch.Click += btnSearch_Click;
+            btnRequest.Click += btnRequest_Click;
             txtSearch.KeyDown += txtSearch_KeyDown;
-
-            searchPanel.Controls.Add(txtSearch);
-            searchPanel.Controls.Add(btnSearch);
-            searchPanel.Controls.Add(btnRefresh);
-
-            dgvCatalog = new DataGridView
-            {
-                Dock = DockStyle.Fill,
-                AutoGenerateColumns = false,
-                AllowUserToAddRows = false,
-                AllowUserToDeleteRows = false,
-                ReadOnly = true,
-                MultiSelect = false,
-                SelectionMode =
-                    DataGridViewSelectionMode.FullRowSelect,
-                BackgroundColor = Color.White,
-                AutoSizeColumnsMode =
-                    DataGridViewAutoSizeColumnsMode.Fill
-            };
 
             ConfigureGrid();
 
-            Panel requestPanel = new Panel
-            {
-                Dock = DockStyle.Bottom,
-                Height = 50,
-                Padding = new Padding(15, 7, 15, 7)
-            };
+            Theme.ListPage(this, "EQUIPMENT CATALOG",
+                new Control[] { txtSearch, btnSearch, btnRefresh },
+                dgvCatalog,
+                new Control[] { lblBorrow, dtpBorrow, txtPurpose },
+                new[] { btnRequest });
 
-            txtPurpose = new TextBox
-            {
-                Dock = DockStyle.Fill,
-                Font = new Font("Microsoft Sans Serif", 10F),
-                Text = "Purpose for borrowing"
-            };
-
-            btnRequest = new Button
-            {
-                Dock = DockStyle.Right,
-                Width = 130,
-                Text = "Request Selected"
-            };
-            btnRequest.Click += btnRequest_Click;
-
-            requestPanel.Controls.Add(txtPurpose);
-            requestPanel.Controls.Add(btnRequest);
-
-            Controls.Add(dgvCatalog);
-            Controls.Add(requestPanel);
-            Controls.Add(searchPanel);
-            Controls.Add(lblTitle);
+            Theme.Button(btnRequest, false);
+            txtPurpose.BorderStyle = BorderStyle.FixedSingle;
+            txtPurpose.AutoSize = false;
+            txtPurpose.ForeColor = Color.Black;
+            txtPurpose.BackColor = Color.White;
+            txtPurpose.Size = new Size(360, 28);
+            dtpBorrow.Width = 120;
+            dtpBorrow.Anchor = AnchorStyles.Left;
+            Theme.Placeholder(txtSearch, "Search equipment...");
+            Theme.Placeholder(txtPurpose, "Purpose for borrowing");
         }
 
         private void ConfigureGrid()
@@ -242,7 +180,7 @@ namespace SanaPass_EBAAMS.Forms
             object sender,
             EventArgs e)
         {
-            txtSearch.Clear();
+            txtSearch.Text = "Search equipment...";
             LoadCatalog();
         }
 
@@ -269,7 +207,7 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(txtPurpose.Text))
+            if (string.IsNullOrWhiteSpace(txtPurpose.Text) || txtPurpose.Text == "Purpose for borrowing")
             {
                 MessageBox.Show(
                     "Enter the purpose for borrowing.",
@@ -287,7 +225,8 @@ namespace SanaPass_EBAAMS.Forms
                     userID = _currentUser.userID,
                     equipmentID = equipment.equipmentID,
                     rLocation = equipment.locationID.ToString(),
-                    rDesc = txtPurpose.Text.Trim()
+                    rDesc = txtPurpose.Text.Trim(),
+                    rDate = dtpBorrow.Value.Date
                 });
 
                 if (!created)
@@ -305,7 +244,8 @@ namespace SanaPass_EBAAMS.Forms
                     "Request Submitted",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
-                txtPurpose.Clear();
+                txtPurpose.Text = "Purpose for borrowing";
+                dtpBorrow.Value = DateTime.Today;
                 LoadCatalog();
             }
             catch (Exception ex)

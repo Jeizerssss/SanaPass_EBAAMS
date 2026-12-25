@@ -8,8 +8,6 @@ namespace SanaPass_EBAAMS.Interfaces
         IEnumerable<Request> getAllRequests();
         IEnumerable<Request> getRequestsByUserId(int userId);
         bool createRequest(Request request);
-        bool approveRequest(int requestId);
-        bool returnEquipment(int requestId);
         bool cancelRequest(int requestId, int userId);
     }
 }

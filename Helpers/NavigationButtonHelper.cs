@@ -1,5 +1,4 @@
-using System.Drawing;
-using System.Windows.Forms;
+﻿using System.Windows.Forms;
 
 namespace SanaPass_EBAAMS.Helpers
 {
@@ -14,20 +13,7 @@ namespace SanaPass_EBAAMS.Helpers
                 return;
             }
 
-            Color normalColor = Color.Transparent;
-            Color highlightColor = Color.FromArgb(180, 0, 0);
-
-            foreach (Button button in navigationButtons)
-            {
-                if (button == null)
-                {
-                    continue;
-                }
-
-                button.BackColor = button == activeButton
-                    ? highlightColor
-                    : normalColor;
-            }
+            Theme.Highlight(navigationButtons, activeButton);
         }
     }
 }

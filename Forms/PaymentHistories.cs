@@ -1,4 +1,5 @@
-﻿using System;
+﻿using SanaPass_EBAAMS.Helpers;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -29,6 +30,12 @@ namespace SanaPass_EBAAMS.Forms
             cmbPaymentFilter.SelectedIndexChanged += txtBoxPaymentSearch_TextChanged;
             cmbPaymentFilter.Items.Add("All Histories");
             cmbPaymentFilter.SelectedIndex = 0;
+            Theme.ListPage(this, "PAYMENT HISTORIES",
+                new Control[] { txtBoxPaymentSearch, cmbPaymentFilter, btnARefreshPaymentHistories },
+                dgvPaymentHistory,
+                new Control[] { label1, lblDate },
+                new[] { btnPaymentHistoriesExport, btnPaymentDetails });
+            Theme.Placeholder(txtBoxPaymentSearch, "Enter search");
             LoadPaymentHistories();
         }
         private void SetupPaymentHistoryGrid()

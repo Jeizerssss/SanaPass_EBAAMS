@@ -1,4 +1,5 @@
-﻿using SanaPass_EBAAMS.DataRepo;
+﻿using SanaPass_EBAAMS.Helpers;
+using SanaPass_EBAAMS.DataRepo;
 using SanaPass_EBAAMS.Models;
 using System;
 using System.Collections.Generic;
@@ -40,6 +41,12 @@ namespace SanaPass_EBAAMS.Forms
             cmbLogsFilter.Items.Add("All Histories");
             cmbLogsFilter.SelectedIndex = 0;
 
+            Theme.ListPage(this, "TRANSACTION LOGS",
+                new Control[] { txtBoxLogSearch, cmbLogsFilter, btnARefreshTransactionLogs },
+                dgvTransactionLogs,
+                new Control[] { label1, lblDate },
+                new[] { btnPaymentHistoriesExport, btnPaymentDetails });
+            Theme.Placeholder(txtBoxLogSearch, "Enter search");
             LoadLogs();
         }
 
@@ -65,6 +72,11 @@ namespace SanaPass_EBAAMS.Forms
             });
             dgvTransactionLogs.Columns.Add(new DataGridViewTextBoxColumn
             {
+                Name = "equipmentID", DataPropertyName = "equipmentID",
+                HeaderText = "Equipment ID", Width = 110, ReadOnly = true
+            });
+            dgvTransactionLogs.Columns.Add(new DataGridViewTextBoxColumn
+            {
                 Name = "handledBy", DataPropertyName = "handledBy",
                 HeaderText = "Handled By", Width = 110, ReadOnly = true
             });
@@ -74,6 +86,16 @@ namespace SanaPass_EBAAMS.Forms
                 HeaderText = "Transaction", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
                 ReadOnly = true
             });
+            // An ID of zero means the entry has none, so leave the cell empty.
+            dgvTransactionLogs.CellFormatting += (sender, e) =>
+            {
+                if (e.Value is int id && id == 0)
+                {
+                    e.Value = string.Empty;
+                    e.FormattingApplied = true;
+                }
+            };
+
             dgvTransactionLogs.ReadOnly = true;
             dgvTransactionLogs.AllowUserToAddRows = false;
             dgvTransactionLogs.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
@@ -128,7 +150,7 @@ namespace SanaPass_EBAAMS.Forms
             }
 
             MessageBox.Show(
-                $"Log #{log.transactionLogID}\nTransaction: {log.tlType}\nRequest: {log.requestID}\n" +
+                $"Log #{log.transactionLogID}\nTransaction: {log.tlType}\nRequest: {log.requestID}\nEquipment: {log.equipmentID}\n" +
                 $"Handled by: {log.handledBy}\nDate: {log.tlDate:g}",
                 "Transaction Details", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -149,7 +171,7 @@ namespace SanaPass_EBAAMS.Forms
                         .Select(row => string.Join(",", row.Cells.Cast<DataGridViewCell>()
                             .Select(cell => "\"" + (Convert.ToString(cell.Value) ?? string.Empty).Replace("\"", "\"\"") + "\"")));
                     File.WriteAllLines(dialog.FileName,
-                        new[] { "Log ID,Date,Request ID,Handled By,Transaction" }.Concat(lines));
+                        new[] { "Log ID,Date,Request ID,Equipment ID,Handled By,Transaction" }.Concat(lines));
                     MessageBox.Show("Transaction logs exported.", "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)

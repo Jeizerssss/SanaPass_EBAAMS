@@ -1,4 +1,5 @@
-﻿using System;
+﻿using SanaPass_EBAAMS.Helpers;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -18,7 +19,8 @@ namespace SanaPass_EBAAMS.Forms
     {
         private readonly IMaintenanceRepository _maintenanceRepository = new MaintenanceRepository(new MySqlConnectionFactory());
         private readonly IEquipmentService _equipmentService = new EquipmentService(
-            new EquipmentRepository(new MySqlConnectionFactory()));
+            new EquipmentRepository(new MySqlConnectionFactory()),
+            new TransactionLogRepository(new MySqlConnectionFactory()));
         private List<SanaPass_EBAAMS.Models.Maintenance> _records =
             new List<SanaPass_EBAAMS.Models.Maintenance>();
 
@@ -33,6 +35,15 @@ namespace SanaPass_EBAAMS.Forms
             cmbAMaintenanceFilter.SelectedIndexChanged += txtBoxAMaintenanceSearch_TextChanged;
             cmbAMaintenanceFilter.Items.AddRange(new object[] { "All Status", "Under Maintenance", "In Progress", "Completed" });
             cmbAMaintenanceFilter.SelectedIndex = 0;
+            Theme.ListPage(this, "MAINTENANCE",
+                new Control[] { txtBoxAMaintenanceSearch, cmbAMaintenanceFilter, btnARefreshMaintenance },
+                dgvMaintenance,
+                new Control[] { label1, lblATotalMaintenance },
+                new[] { btnAddMaintenance, btnMaintenanceDetails });
+            Theme.Button(btnAddMaintenance, false);
+            Theme.Placeholder(txtBoxAMaintenanceSearch, "Enter search");
+            Theme.ShowNames(dgvMaintenance, "equipmentID", "Equipment",
+                _equipmentService.getAllEquipment().ToDictionary(item => item.equipmentID, item => item.eName));
             LoadMaintenanceData();
         }
         private void SetupMaintenanceGrid()
@@ -83,10 +94,41 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            MessageBox.Show(
+            string details =
                 $"Maintenance #{record.maintenanceID}\nEquipment ID: {record.equipmentID}\nDate: {record.mDate:g}\n" +
-                $"Status: {record.mStatus}\nDescription: {record.mDesc}",
-                "Maintenance Details", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                $"Status: {record.mStatus}\nDescription: {record.mDesc}";
+
+            if (record.mStatus == "Completed")
+            {
+                MessageBox.Show(details, "Maintenance Details", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            if (MessageBox.Show(details + "\n\nMark this maintenance as completed?", "Maintenance Details",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            using (var scope = BorrowRules.Transaction())
+            {
+                record.mStatus = "Completed";
+                _maintenanceRepository.update(record);
+
+                var equipment = _equipmentService.getEquipmentById(record.equipmentID);
+                if (equipment != null && equipment.eStatus == "Under Maintenance")
+                {
+                    equipment.eStatus = "Available";
+                    equipment.eCondition = "Good";
+                    _equipmentService.updateEquipmentDetails(equipment);
+                }
+
+                _equipmentService.logEquipmentEvent(record.equipmentID, "MAINTENANCE_COMPLETED");
+
+    scope.Complete();
+            }
+
+            LoadMaintenanceData();
         }
 
         private void btnARefreshEquipment_Click(object sender, EventArgs e)

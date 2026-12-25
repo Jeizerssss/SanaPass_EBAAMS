@@ -1,4 +1,7 @@
-﻿using System;
+﻿using SanaPass_EBAAMS.Helpers;
+using System.Linq;
+using SanaPass_EBAAMS.DataRepo;
+using System;
 using System.Windows.Forms;
 using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
@@ -12,6 +15,13 @@ namespace SanaPass_EBAAMS.Forms
         public AddEquipmentForm()
         {
             InitializeComponent();
+            Theme.Dialog(this, "ADD EQUIPMENT",
+                new (string, Control)[]
+                {
+                    ("Name", textBoxName), ("Description", textBoxEquipmentDescription),
+                    ("Category", comboBoxCategory), ("Location", comboBoxLocation)
+                },
+                btnSave);
             LoadLookupData();
         }
 
@@ -26,7 +36,17 @@ namespace SanaPass_EBAAMS.Forms
 
         private void LoadLookupData()
         {
+            var connectionFactory = new MySqlConnectionFactory();
 
+            comboBoxCategory.DropDownStyle = ComboBoxStyle.DropDownList;
+            comboBoxCategory.DisplayMember = "cName";
+            comboBoxCategory.ValueMember = "categoryID";
+            comboBoxCategory.DataSource = new CategoryRepository(connectionFactory).getAll().ToList();
+
+            comboBoxLocation.DropDownStyle = ComboBoxStyle.DropDownList;
+            comboBoxLocation.DisplayMember = "lName";
+            comboBoxLocation.ValueMember = "locationID";
+            comboBoxLocation.DataSource = new LocationRepository(connectionFactory).getAll().ToList();
         }
 
         private void btnSave_Click(object sender, EventArgs e)
@@ -45,7 +65,18 @@ namespace SanaPass_EBAAMS.Forms
             if (string.IsNullOrWhiteSpace(textBoxName.Text))
             {
                 MessageBox.Show(
-                    "Text feilds cannot be empty.",
+                    "Equipment name cannot be empty.",
+                    "Validation Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+
+                return;
+            }
+
+            if (comboBoxCategory.SelectedValue == null || comboBoxLocation.SelectedValue == null)
+            {
+                MessageBox.Show(
+                    "Add at least one category and location first.",
                     "Validation Error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
@@ -57,8 +88,10 @@ namespace SanaPass_EBAAMS.Forms
             {
                 eName = textBoxName.Text.Trim(),
                 eDesc = textBoxEquipmentDescription.Text.Trim(),
-                categoryID = Convert.ToInt32(comboBoxCategory.SelectedItem),
-                locationID = Convert.ToInt32(comboBoxLocation.SelectedItem)
+                categoryID = Convert.ToInt32(comboBoxCategory.SelectedValue),
+                locationID = Convert.ToInt32(comboBoxLocation.SelectedValue),
+                eStatus = "Available",
+                eCondition = "Good"
             };
 
             try

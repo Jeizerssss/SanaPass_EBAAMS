@@ -1,4 +1,5 @@
-﻿using System;
+﻿using SanaPass_EBAAMS.Helpers;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
@@ -17,6 +18,7 @@ namespace SanaPass_EBAAMS.Forms
         private readonly int _handledBy;
         private readonly int? _borrowerID;
         private List<Fine> _fines = new List<Fine>();
+        private Dictionary<int, double> _balances = new Dictionary<int, double>();
 
         public Fines()
             : this(0, null)
@@ -81,6 +83,13 @@ namespace SanaPass_EBAAMS.Forms
             cmbAFilterStatus.SelectedIndex = 0;
             btnSettleFine.Visible = handledBy > 0;
 
+            Theme.ListPage(this, "FINES",
+                new Control[] { txtBoxAFinesSearch, cmbAFilterStatus, btnARefreshFines },
+                dgvAFines,
+                new Control[] { label1, lblALastChecked },
+                new[] { btnSettleFine, btnARequestDetails });
+            Theme.Button(btnSettleFine, false);
+            Theme.Placeholder(txtBoxAFinesSearch, "Enter search");
             LoadFinesData();
         }
 
@@ -101,6 +110,20 @@ namespace SanaPass_EBAAMS.Forms
 
             dgvAFines.Columns.Add(new DataGridViewTextBoxColumn()
             { Name = "amount", DataPropertyName = "amount", HeaderText = "Amount", Width = 110, ReadOnly = true, DefaultCellStyle = { Format = "C2" } });
+
+            dgvAFines.Columns.Add(new DataGridViewTextBoxColumn()
+            { Name = "balance", HeaderText = "Balance", Width = 110, ReadOnly = true });
+
+            dgvAFines.CellFormatting += (sender, e) =>
+            {
+                if (e.RowIndex >= 0 && dgvAFines.Columns[e.ColumnIndex].Name == "balance" &&
+                    dgvAFines.Rows[e.RowIndex].DataBoundItem is Fine row &&
+                    _balances.TryGetValue(row.fineID, out double balance))
+                {
+                    e.Value = balance.ToString("C2");
+                    e.FormattingApplied = true;
+                }
+            };
 
             dgvAFines.Columns.Add(new DataGridViewTextBoxColumn()
             { Name = "fDate", DataPropertyName = "fDate", HeaderText = "Date Issued", Width = 130, ReadOnly = true });
@@ -129,38 +152,69 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            DialogResult result = MessageBox.Show(
-                "Mark this fine as paid and record the transaction?",
-                "Confirm Settlement",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question
-            );
-
-            if (result == DialogResult.Yes)
+            try
             {
-                try
-                {
-                    bool paid = _fineService.processFinePayment(
-                        selectedFine.requestID,
-                        selectedFine.amount,
-                        "Cash",
-                        _handledBy);
+                double balance = _fineService.getBalance(selectedFine);
 
-                    if (!paid)
+                if (balance <= 0)
+                {
+                    MessageBox.Show("This fine is already paid.", "Fine Payment",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                if (!AskPaymentAmount(selectedFine, balance, out double amount))
+                {
+                    return;
+                }
+
+                if (!_fineService.processFinePayment(selectedFine.requestID, amount, "Cash", _handledBy))
+                {
+                    MessageBox.Show("The payment could not be recorded.", "Payment Error",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                LoadFinesData();
+                MessageBox.Show("Fine payment recorded.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Unable to record the payment: {ex.Message}", "Payment Error",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private bool AskPaymentAmount(Fine fine, double balance, out double amount)
+        {
+            using (var dialog = new Form { Text = "Record Payment" })
+            {
+                var amountBox = new TextBox { Text = balance.ToString("0.00") };
+                var record = new Button { Text = "Record", DialogResult = DialogResult.OK };
+                var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
+                Theme.Dialog(dialog, $"PAY FINE #{fine.fineID}",
+                    new (string, Control)[]
                     {
-                        MessageBox.Show("The payment could not be recorded.", "Payment Error",
-                            MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
+                        ("Balance", new Label { Text = balance.ToString("C2") }),
+                        ("Cash received", amountBox)
+                    },
+                    cancel, record);
+                dialog.AcceptButton = record;
+                dialog.CancelButton = cancel;
+
+                while (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    if (double.TryParse(amountBox.Text, out amount) && amount > 0 && amount <= balance)
+                    {
+                        return true;
                     }
 
-                    LoadFinesData();
-                    MessageBox.Show("Fine payment recorded.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show($"Enter an amount above zero and no more than {balance:C2}.",
+                        "Invalid Amount", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"Unable to record the payment: {ex.Message}", "Payment Error",
-                        MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
+
+                amount = 0;
+                return false;
             }
         }
 
@@ -178,6 +232,8 @@ namespace SanaPass_EBAAMS.Forms
                     _fines = _fines.Where(fine => requestIDs.Contains(fine.requestID)).ToList();
                 }
 
+                _balances = _fines.ToDictionary(fine => fine.fineID, fine => _fineService.getBalance(fine));
+                lblALastChecked.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
                 ApplyFilters();
             }
             catch (Exception ex)
@@ -222,6 +278,7 @@ namespace SanaPass_EBAAMS.Forms
 
             MessageBox.Show(
                 $"Fine #{fine.fineID}\nRequest: {fine.requestID}\nAmount: {fine.amount:C2}\n" +
+                $"Balance: {_fineService.getBalance(fine):C2}\n" +
                 $"Issued: {fine.fDate:g}\nStatus: {fine.fineStatus}",
                 "Fine Details", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }

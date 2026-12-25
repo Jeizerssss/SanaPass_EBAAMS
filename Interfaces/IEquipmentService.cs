@@ -9,6 +9,7 @@ namespace SanaPass_EBAAMS.Interfaces
         bool registerEquipment(Equipment equipment);
         bool updateEquipmentDetails(Equipment equipment);
         bool retireEquipment(int equipmentID);
+        bool logEquipmentEvent(int equipmentID, string type);
         IEnumerable<Equipment> searchAvailableEquipment(string keyword);
         IEnumerable<Equipment> getEquipmentByCategory(int categoryID);
         IEnumerable<Equipment> getAllEquipment();

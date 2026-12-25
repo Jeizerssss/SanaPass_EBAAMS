@@ -20,12 +20,9 @@ namespace SanaPass_EBAAMS.Forms
         private readonly IUserService _userService;
         private readonly User _currentUser;
         private readonly Button[] _navigationButtons;
-        private SDashboard dashboardControl;
-        private BorrowRequests requestControl = new BorrowRequests();
-        private Equipments equipmentsControl;
-        private Fines finesControl;
-        private PaymentHistories paymentHistoriesControl;
-        private Maintenance maintenanceControl = new Maintenance();
+        private readonly IBorrowService _borrowService;
+        private readonly IReportService _reportService;
+        private readonly int _employeeID;
 
         public SSUI()
         {
@@ -41,13 +38,36 @@ namespace SanaPass_EBAAMS.Forms
                 btnMaintenance,
                 btnProfile
             };
+
+            btnProfile.Click += btnProfile_Click;
         }
         public SSUI(
             IEquipmentService equipmentService,
             IRequestService requestService,
             IUserService userService,
-            User currentUser) : this()
+            User currentUser,
+            IBorrowService borrowService,
+            IReportService reportService,
+            int employeeID) : this()
         {
+            _borrowService =
+                borrowService
+                ?? throw new ArgumentNullException(nameof(borrowService));
+
+            _reportService =
+                reportService
+                ?? throw new ArgumentNullException(nameof(reportService));
+
+            _employeeID = employeeID;
+
+            btnEquipment.Text = "Equipment";
+            Theme.Shell(this, pnlSideBar, panelContainer, pictureBox1, lblSystemName,
+                new[] { btnDashboard, btnRequests, btnEquipment, btnPaymentHistories, btnFines, btnMaintenance },
+                new[] { btnProfile, btnLogout });
+            Theme.Sidebar(pnlSideBar, lblSystemName, btnDashboard, btnRequests, btnEquipment,
+                btnPaymentHistories, btnFines, btnMaintenance, btnProfile, btnLogout);
+            BackColor = Theme.Cream;
+
             _equipmentService =
                 equipmentService
                 ?? throw new ArgumentNullException(nameof(equipmentService));
@@ -63,12 +83,8 @@ namespace SanaPass_EBAAMS.Forms
             _currentUser =
                 currentUser
                 ?? throw new ArgumentNullException(nameof(currentUser));
-
-            dashboardControl = new SDashboard();
-            equipmentsControl = new Equipments(_equipmentService);
-            finesControl = new Fines();
-            paymentHistoriesControl = new PaymentHistories();
         }
+
         private void SSUI_Load(object sender, EventArgs e)
         {
             if (_currentUser != null)
@@ -89,7 +105,7 @@ namespace SanaPass_EBAAMS.Forms
                     NavigationButtonHelper.HighlightButton(
                         _navigationButtons,
                         btnDashboard);
-                    SwitchUserControl(dashboardControl);
+                    SwitchUserControl(new ADashboard(_reportService, false));
                 }
                 catch (Exception ex)
                 {
@@ -107,6 +123,7 @@ namespace SanaPass_EBAAMS.Forms
 
             panelContainer.Controls.Clear();
             userControl.Dock = DockStyle.Fill;
+            Theme.Minimal(userControl);
             panelContainer.Controls.Add(userControl);
             userControl.BringToFront();
         }
@@ -117,7 +134,7 @@ namespace SanaPass_EBAAMS.Forms
                 _navigationButtons,
                 btnEquipment);
 
-            SwitchUserControl(equipmentsControl);
+            SwitchUserControl(new Equipments(_equipmentService, false));
         }
 
         private void btnRequests_Click(object sender, EventArgs e)
@@ -126,7 +143,8 @@ namespace SanaPass_EBAAMS.Forms
                 _navigationButtons,
                 btnRequests);
 
-            SwitchUserControl(requestControl);
+            SwitchUserControl(
+                new BorrowRequests(_requestService, _borrowService, _employeeID, false));
         }
 
         private void btnPaymentHistories_Click(object sender, EventArgs e)
@@ -135,7 +153,7 @@ namespace SanaPass_EBAAMS.Forms
                 _navigationButtons,
                 btnPaymentHistories);
 
-            SwitchUserControl(paymentHistoriesControl);
+            SwitchUserControl(new PaymentHistories());
         }
 
         private void btnFines_Click(object sender, EventArgs e)
@@ -144,7 +162,7 @@ namespace SanaPass_EBAAMS.Forms
                 _navigationButtons,
                 btnFines);
 
-            SwitchUserControl(finesControl);
+            SwitchUserControl(new Fines(_employeeID, null));
         }
 
         private void btnMaintenance_Click(object sender, EventArgs e)
@@ -153,12 +171,21 @@ namespace SanaPass_EBAAMS.Forms
                 _navigationButtons,
                 btnMaintenance);
 
-            SwitchUserControl(maintenanceControl);
+            SwitchUserControl(new Maintenance());
+        }
+
+        private void btnProfile_Click(object sender, EventArgs e)
+        {
+            using (var userProfile = new UserProfile(_currentUser, _userService))
+            {
+                userProfile.StartPosition = FormStartPosition.CenterParent;
+                userProfile.ShowDialog(this);
+            }
         }
 
         private void btnLogout_Click(object sender, EventArgs e)
         {
-            Close();
+            if (Theme.ConfirmLogout(this)) Close();
         }
 
         private void btnDashboard_Click(object sender, EventArgs e)
@@ -167,7 +194,7 @@ namespace SanaPass_EBAAMS.Forms
                 _navigationButtons,
                 btnDashboard);
 
-            SwitchUserControl(dashboardControl);
+            SwitchUserControl(new ADashboard(_reportService, false));
         }
     }
 }

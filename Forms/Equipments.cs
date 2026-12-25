@@ -1,4 +1,5 @@
-﻿using System;
+﻿using SanaPass_EBAAMS.Helpers;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -18,6 +19,7 @@ namespace SanaPass_EBAAMS.Forms
     {
         private readonly IEquipmentService _equipmentService;
         private readonly IDbConnectionFactory _connectionFactory;
+        private readonly bool _isAdmin;
 
         public Equipments()
         {
@@ -25,16 +27,35 @@ namespace SanaPass_EBAAMS.Forms
             _connectionFactory = new MySqlConnectionFactory();
         }
 
-        public Equipments(IEquipmentService equipmentService)
+        public Equipments(IEquipmentService equipmentService, bool isAdmin)
             : this()
         {
+            _isAdmin = isAdmin;
             _equipmentService = equipmentService
                 ?? throw new ArgumentNullException(nameof(equipmentService));
-        }
 
-        private void Equipments_Load(object sender, EventArgs e)
-        {
             SetupEquipmentGrid();
+
+            Theme.ListPage(this, "EQUIPMENT",
+                new Control[] { txtBoxAEquipmentSearch, cmbAEquipmentFilterStatus, btnARefreshEquipment },
+                dgvAEquipments,
+                new Control[] { label1, lblATotalEquipment },
+                new[] { btnCatAndLoc, btnAddEquipment, btnAEquipmentDetails });
+            Theme.Button(btnAddEquipment, false);
+            label1.Text = "Total equipment:";
+
+            // Only administrators add equipment or manage categories and locations.
+            btnCatAndLoc.Visible = isAdmin;
+            btnAddEquipment.Visible = isAdmin;
+
+            Theme.Placeholder(txtBoxAEquipmentSearch, "Enter search");
+            cmbAEquipmentFilterStatus.Items.Clear();
+            cmbAEquipmentFilterStatus.Items.AddRange(
+                new object[] { "All Status", "Available", "Issued", "Under Maintenance", "Retired" });
+            cmbAEquipmentFilterStatus.SelectedIndex = 0;
+            txtBoxAEquipmentSearch.TextChanged += (sender, e) => ApplyFilters();
+            cmbAEquipmentFilterStatus.SelectedIndexChanged += (sender, e) => ApplyFilters();
+
             LoadEquipmentData();
         }
 
@@ -77,6 +98,54 @@ namespace SanaPass_EBAAMS.Forms
                 Width = 110,
                 ReadOnly = true
             });
+
+            dgvAEquipments.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "categoryID",
+                DataPropertyName = "categoryID",
+                HeaderText = "Category"
+            });
+
+            dgvAEquipments.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "locationID",
+                DataPropertyName = "locationID",
+                HeaderText = "Location"
+            });
+
+            dgvAEquipments.CellFormatting += (sender, e) =>
+            {
+                if (e.RowIndex < 0 || !(e.Value is int id)) return;
+                string column = dgvAEquipments.Columns[e.ColumnIndex].Name;
+                var names = column == "categoryID" ? _categoryNames
+                    : column == "locationID" ? _locationNames : null;
+
+                if (names != null && names.TryGetValue(id, out string name))
+                {
+                    e.Value = name;
+                    e.FormattingApplied = true;
+                }
+            };
+        }
+
+        private List<Equipment> _items = new List<Equipment>();
+        private Dictionary<int, string> _categoryNames = new Dictionary<int, string>();
+        private Dictionary<int, string> _locationNames = new Dictionary<int, string>();
+
+        private void ApplyFilters()
+        {
+            string search = txtBoxAEquipmentSearch.Text.Trim();
+            if (search == "Enter search") search = string.Empty;
+            string status = cmbAEquipmentFilterStatus.SelectedItem as string;
+
+            var filtered = _items.Where(item =>
+                    (search.Length == 0 ||
+                     item.eName.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0) &&
+                    (status == null || status == "All Status" || item.eStatus == status))
+                .ToList();
+
+            dgvAEquipments.DataSource = filtered;
+            lblATotalEquipment.Text = filtered.Count.ToString();
         }
 
         public void LoadEquipmentData()
@@ -88,8 +157,12 @@ namespace SanaPass_EBAAMS.Forms
 
             try
             {
-                dgvAEquipments.DataSource =
-                    _equipmentService.getAllEquipment().ToList();
+                _items = _equipmentService.getAllEquipment().ToList();
+                _categoryNames = new CategoryRepository(_connectionFactory)
+                    .getAll().ToDictionary(c => c.categoryID, c => c.cName);
+                _locationNames = new LocationRepository(_connectionFactory)
+                    .getAll().ToDictionary(l => l.locationID, l => l.lName);
+                ApplyFilters();
             }
             catch (Exception ex)
             {
@@ -112,7 +185,7 @@ namespace SanaPass_EBAAMS.Forms
             int selectedId = Convert.ToInt32(dgvAEquipments.SelectedRows[0].Cells["equipmentID"].Value);
 
             using (ViewEquipmentForm detailsForm =
-            new ViewEquipmentForm(selectedId, _equipmentService))
+            new ViewEquipmentForm(selectedId, _equipmentService, _isAdmin))
             {
                 detailsForm.StartPosition = FormStartPosition.CenterParent;
                 detailsForm.ShowDialog(this);
@@ -146,49 +219,12 @@ namespace SanaPass_EBAAMS.Forms
 
         private void btnCatAndLoc_Click(object sender, EventArgs e)
         {
-            try
+            using (var form = new CatAndLocForm())
             {
-                var categories = new CategoryRepository(_connectionFactory)
-                    .getAll()
-                    .OrderBy(category => category.cName)
-                    .Select(category =>
-                        $"{category.categoryID}: {category.cName}")
-                    .ToList();
-
-                var locations = new LocationRepository(_connectionFactory)
-                    .getAll()
-                    .OrderBy(location => location.lName)
-                    .Select(location =>
-                        $"{location.locationID}: {location.lName} " +
-                        $"{location.lDesc}")
-                    .ToList();
-
-                string details =
-                    "Categories\n" +
-                    (categories.Count == 0
-                        ? "(none)"
-                        : string.Join(Environment.NewLine, categories)) +
-                    "\n\nLocations\n" +
-                    (locations.Count == 0
-                        ? "(none)"
-                        : string.Join(Environment.NewLine, locations));
-
-                MessageBox.Show(
-                    details,
-                    "Equipment Categories and Locations",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    $"Unable to load categories and locations: {ex.Message}",
-                    "Lookup Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                form.StartPosition = FormStartPosition.CenterParent;
+                form.ShowDialog(this);
             }
         }
 
-        
     }
 }

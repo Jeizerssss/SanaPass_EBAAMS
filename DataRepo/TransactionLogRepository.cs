@@ -91,14 +91,19 @@ namespace SanaPass_EBAAMS.DataRepo
             {
                 conn.Open();
                 var query = @"INSERT INTO TransactionLogs
-                            (tlDate, requestID, handledBy, tlType)
+                            (tlDate, requestID, equipmentID, handledBy, tlType)
                             VALUES
-                            (@tlDate, @requestID, @handledBy, @tlType)";
+                            (@tlDate, @requestID, @equipmentID, @handledBy, @tlType)";
                 using (var cmd = new MySqlCommand(query, conn))
                 {
                     cmd.Parameters.AddWithValue("@tlDate", log.tlDate);
-                    cmd.Parameters.AddWithValue("@requestID", log.requestID);
-                    cmd.Parameters.AddWithValue("@handledBy", log.handledBy);
+                    cmd.Parameters.AddWithValue("@requestID",
+                        log.requestID > 0 ? (object)log.requestID : DBNull.Value);
+                    cmd.Parameters.AddWithValue("@equipmentID",
+                        log.equipmentID > 0 ? (object)log.equipmentID : DBNull.Value);
+                    // 0 means a borrower did it, so no employee is recorded.
+                    cmd.Parameters.AddWithValue("@handledBy",
+                        log.handledBy > 0 ? (object)log.handledBy : DBNull.Value);
                     cmd.Parameters.AddWithValue("@tlType", log.tlType ?? (object)DBNull.Value);
                     return cmd.ExecuteNonQuery() > 0;
                 }
@@ -110,8 +115,15 @@ namespace SanaPass_EBAAMS.DataRepo
             return new TransactionLog
             {
                 transactionLogID = Convert.ToInt32(reader["transactionLogID"]),
-                requestID = Convert.ToInt32(reader["requestID"]),
-                handledBy = Convert.ToInt32(reader["handledBy"]),
+                requestID = reader["requestID"] == DBNull.Value
+                    ? 0
+                    : Convert.ToInt32(reader["requestID"]),
+                equipmentID = reader["equipmentID"] == DBNull.Value
+                    ? 0
+                    : Convert.ToInt32(reader["equipmentID"]),
+                handledBy = reader["handledBy"] == DBNull.Value
+                    ? 0
+                    : Convert.ToInt32(reader["handledBy"]),
                 tlType = reader["tlType"].ToString(),
                 tlDate = Convert.ToDateTime(reader["tlDate"])
             };

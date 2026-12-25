@@ -1,4 +1,5 @@
-﻿using SanaPass_EBAAMS.Interfaces;
+﻿using SanaPass_EBAAMS.Helpers;
+using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
 using System;
 using SanaPass_EBAAMS.Forms;
@@ -16,6 +17,8 @@ namespace SanaPass_EBAAMS
         private readonly IUserService _userService;
         private readonly IUserRepository _userRepository;
         private readonly User _currentUser;
+        private readonly IBorrowService _borrowService;
+        private readonly int _employeeID;
 
         public ASUI()
         {
@@ -27,8 +30,25 @@ namespace SanaPass_EBAAMS
             IReportService reportService,
             IUserService userService,
             IUserRepository userRepository,
-            User currentUser) : this()
+            User currentUser,
+            IBorrowService borrowService,
+            int employeeID) : this()
         {
+            _borrowService =
+                borrowService
+                ?? throw new ArgumentNullException(nameof(borrowService));
+
+            _employeeID = employeeID;
+
+            btnEquipments.Text = "Equipment";
+            btnDashboard.Text = "Dashboard";
+            Theme.Shell(this, pnlSideBar, panelContainer, pictureBoxUMLOGO, lblSystem,
+                new[] { btnDashboard, btnRequests, btnEquipments, btnUsers, btnPaymentHistories, btnTransactionLogs },
+                new[] { btnProfile, btnLogOut });
+            Theme.Sidebar(pnlSideBar, lblSystem, btnDashboard, btnRequests, btnEquipments, btnUsers,
+                btnPaymentHistories, btnTransactionLogs, btnProfile, btnLogOut);
+            BackColor = Theme.Cream;
+
             _equipmentService =
                 equipmentService
                 ?? throw new ArgumentNullException(nameof(equipmentService));
@@ -69,7 +89,7 @@ namespace SanaPass_EBAAMS
             {
                 try
                 {
-                    ADashboard dashboardControl = new ADashboard(_reportService);
+                    ADashboard dashboardControl = new ADashboard(_reportService, true);
                     SwitchUserControl(dashboardControl);
                     HighlightButton(btnDashboard);
                 }
@@ -89,38 +109,16 @@ namespace SanaPass_EBAAMS
 
             panelContainer.Controls.Clear();
             userControl.Dock = DockStyle.Fill;
+            Theme.Minimal(userControl);
             panelContainer.Controls.Add(userControl);
             userControl.BringToFront();
         }
 
         private void HighlightButton(Button activeButton)
         {
-            Color normalColor = Color.Transparent;
-            Color highlightColor = Color.FromArgb(180, 0, 0);
-            Font normalFont = new Font(activeButton.Font, FontStyle.Regular);
-            Font highlightFont = new Font(activeButton.Font, FontStyle.Bold);
-
-            btnDashboard.BackColor = normalColor;
-            btnDashboard.Font = normalFont;
-            btnRequests.BackColor = normalColor;
-            btnRequests.Font = normalFont;
-            btnEquipments.BackColor = normalColor;
-            btnEquipments.Font = normalFont;
-            btnUsers.BackColor = normalColor;
-            btnUsers.Font = normalFont;
-            btnPaymentHistories.BackColor = normalColor;
-            btnPaymentHistories.Font = normalFont;
-            btnTransactionLogs.BackColor = normalColor;
-            btnTransactionLogs.Font = normalFont;
-            btnProfile.BackColor = normalColor;
-            btnProfile.Font = normalFont;
-
-            if (activeButton != null)
-            {
-                activeButton.BackColor = highlightColor;
-                activeButton.Font = highlightFont;
-
-            }
+            Theme.Highlight(
+                new[] { btnDashboard, btnRequests, btnEquipments, btnUsers, btnPaymentHistories, btnTransactionLogs, btnProfile },
+                activeButton);
         }
 
         private void pnlSideBar_Paint(object sender, PaintEventArgs e)
@@ -131,7 +129,7 @@ namespace SanaPass_EBAAMS
         private void btnDashboard_Click(object sender, EventArgs e)
         {
             HighlightButton(btnDashboard);
-            ADashboard dashboardControl = new ADashboard(_reportService);
+            ADashboard dashboardControl = new ADashboard(_reportService, true);
             SwitchUserControl(dashboardControl);
         }
 
@@ -140,7 +138,7 @@ namespace SanaPass_EBAAMS
             HighlightButton(btnRequests);
             if (_requestService != null)
             {
-                BorrowRequests borrowRequestsControl = new BorrowRequests(_requestService);
+                BorrowRequests borrowRequestsControl = new BorrowRequests(_requestService, _borrowService, _employeeID, true);
                 SwitchUserControl(borrowRequestsControl);
             }
             else
@@ -164,7 +162,7 @@ namespace SanaPass_EBAAMS
                 return;
             }
 
-            Equipments equipmentsControl = new Equipments(_equipmentService);
+            Equipments equipmentsControl = new Equipments(_equipmentService, true);
             SwitchUserControl(equipmentsControl);
         }
 
@@ -204,7 +202,7 @@ namespace SanaPass_EBAAMS
 
         private void btnLogOut_Click_1(object sender, EventArgs e)
         {
-            Close();
+            if (Theme.ConfirmLogout(this)) Close();
         }
     }
 }

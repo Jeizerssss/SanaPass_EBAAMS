@@ -13,12 +13,16 @@ namespace SanaPass_EBAAMS.Services
         private readonly IEquipmentRepository _equipmentRepository;
         private readonly IMaintenanceRepository _maintenanceRepository;
         private readonly ICategoryRepository _categoryRepository;
+        private readonly ITransactionLogRepository _transactionLogRepository;
+        private readonly IPaymentHistoryRepository _paymentHistoryRepository;
 
         public ReportService(
             IRequestRepository requestRepository,
             IEquipmentRepository equipmentRepository,
             IMaintenanceRepository maintenanceRepository,
-            ICategoryRepository categoryRepository)
+            ICategoryRepository categoryRepository,
+            ITransactionLogRepository transactionLogRepository,
+            IPaymentHistoryRepository paymentHistoryRepository)
         {
             _requestRepository =
                 requestRepository
@@ -35,6 +39,14 @@ namespace SanaPass_EBAAMS.Services
             _categoryRepository =
                 categoryRepository
                 ?? throw new ArgumentNullException(nameof(categoryRepository));
+
+            _transactionLogRepository =
+                transactionLogRepository
+                ?? throw new ArgumentNullException(nameof(transactionLogRepository));
+
+            _paymentHistoryRepository =
+                paymentHistoryRepository
+                ?? throw new ArgumentNullException(nameof(paymentHistoryRepository));
         }
 
         public Dictionary<string, int> getMonthlyBorrowTrends()
@@ -103,16 +115,27 @@ namespace SanaPass_EBAAMS.Services
         public int getOverdueReturnCount()
         {
             DateTime overdueThreshold =
-                DateTime.Now.AddDays(-3);
+                DateTime.Now.AddDays(-BorrowRules.AllowedDays);
 
             IEnumerable<Request> requests =
                 _requestRepository.getAll()
                 ?? Enumerable.Empty<Request>();
 
+            // Count from release, as fines do; older records fall back to the request date.
+            Dictionary<int, DateTime> releaseDates =
+                _transactionLogRepository.getAll()
+                    .Where(log => log.tlType == "EQUIPMENT_ISSUED")
+                    .GroupBy(log => log.requestID)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => group.Max(log => log.tlDate));
+
             return requests.Count(request =>
                 (IsStatus(request.rStatus, "Issued") ||
                  IsStatus(request.rStatus, "Pending Return")) &&
-                request.rDate < overdueThreshold);
+                (releaseDates.TryGetValue(request.requestID, out DateTime released)
+                    ? released
+                    : request.rDate) < overdueThreshold);
         }
 
         public int getMaintenanceItemsCount()
@@ -121,7 +144,7 @@ namespace SanaPass_EBAAMS.Services
                 _maintenanceRepository.getAll()
                 ?? Enumerable.Empty<Maintenance>();
 
-            return maintenanceItems.Count();
+            return maintenanceItems.Count(item => !IsStatus(item.mStatus, "Completed"));
         }
 
         public int getAvailableEquipmentCount()
@@ -134,8 +157,22 @@ namespace SanaPass_EBAAMS.Services
                 IsStatus(item.eStatus, "Available"));
         }
 
+        public int getTotalEquipmentCount()
+        {
+            return _equipmentRepository.getAll()
+                .Count(item => !IsStatus(item.eStatus, "Retired"));
+        }
+
+        public double getTotalFinesCollected()
+        {
+            return _paymentHistoryRepository.getAll()
+                .Sum(payment => payment.amountReceived);
+        }
+
         public string buildBusinessSummary()
         {
+            Access.Require(Access.Admin);
+
             StringBuilder summary =
                 new StringBuilder();
 
@@ -143,6 +180,14 @@ namespace SanaPass_EBAAMS.Services
             summary.AppendLine(
                 "Generated on: " + DateTime.Now);
             summary.AppendLine();
+
+            summary.AppendLine(
+                "Total Equipment: " +
+                getTotalEquipmentCount());
+
+            summary.AppendLine(
+                "Total Fines Collected: PHP " +
+                getTotalFinesCollected().ToString("N2"));
 
             summary.AppendLine(
                 "Total Pending Requests: " +

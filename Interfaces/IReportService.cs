@@ -11,6 +11,8 @@ namespace SanaPass_EBAAMS.Interfaces
         int getMaintenanceItemsCount();
         int getAvailableEquipmentCount();
         int getOverdueReturnCount();
+        int getTotalEquipmentCount();
+        double getTotalFinesCollected();
         string buildBusinessSummary();
     }
 }

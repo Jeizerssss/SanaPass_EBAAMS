@@ -92,6 +92,7 @@ namespace SanaPass_EBAAMS.DataRepo
                 using (var cmd = new MySqlCommand("INSERT INTO Locations (lName, lDesc) VALUES (@lName, @lDesc)", conn))
                 {
                     cmd.Parameters.AddWithValue("@lName", location.lName ?? (object)DBNull.Value);
+                    cmd.Parameters.AddWithValue("@lDesc", location.lDesc ?? (object)DBNull.Value);
                     return cmd.ExecuteNonQuery() > 0;
                 }
             }
@@ -106,8 +107,7 @@ namespace SanaPass_EBAAMS.DataRepo
                 const string query = @"
                     UPDATE Locations
                     SET lName = @lName,
-                        lDesc = @lDesc,
-                        lFloorNo = @lFloorNo
+                        lDesc = @lDesc
                     WHERE locationID = @locationID";
 
                 using (var cmd = new MySqlCommand(query, conn))

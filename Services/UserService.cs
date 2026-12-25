@@ -28,7 +28,7 @@ namespace SanaPass_EBAAMS.Services
             return _userRepository.validateLogin(username, password);
         }
 
-        public bool updateProfile(int userID, string uFName, string uLName, string uEmail, string uContactNumber)
+        public bool updateProfile(int userID, string uFName, string uMName, string uLName, string uEmail, string uContactNumber)
         {
             var user = _userRepository.getById(userID);
             if (user == null)
@@ -38,6 +38,7 @@ namespace SanaPass_EBAAMS.Services
 
             // Update user profile properties
             user.uFName = uFName;
+            user.uMName = uMName;
             user.uLName = uLName;
             user.uEmail = uEmail;
             user.uContactNumber = uContactNumber;
@@ -68,6 +69,22 @@ namespace SanaPass_EBAAMS.Services
             }
 
             user.password = PasswordHelper.HashPassword(newPassword);
+
+            return _userRepository.update(user);
+        }
+
+        // Administrators edit accounts; a new password is optional.
+        public bool manageAccount(User user, string newPassword)
+        {
+            Access.Require(Access.Admin);
+
+            if (user == null) return false;
+
+            if (!string.IsNullOrEmpty(newPassword))
+            {
+                if (newPassword.Length < 8) return false;
+                user.password = PasswordHelper.HashPassword(newPassword);
+            }
 
             return _userRepository.update(user);
         }

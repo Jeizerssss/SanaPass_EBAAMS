@@ -1,14 +1,12 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using SanaPass_EBAAMS.Models;
+using System;
 
 namespace SanaPass_EBAAMS.Interfaces
 {
     public interface IFineService
     {
-        double calculateOverdueFine(int requestID, DateTime returnDate, double dailyRate);
+        double assessReturnFine(int requestID, DateTime returnDate, bool damaged, int handledBy);
+        double getBalance(Fine fine);
         bool processFinePayment(int requestID, double amountReceived, string pType, int handledBy);
     }
 }

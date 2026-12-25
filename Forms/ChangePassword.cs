@@ -1,4 +1,5 @@
-﻿using SanaPass_EBAAMS.Interfaces;
+﻿using SanaPass_EBAAMS.Helpers;
+using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
 using System;
 using System.Windows.Forms;
@@ -27,6 +28,13 @@ namespace SanaPass_EBAAMS.Forms
                 ?? throw new ArgumentNullException(nameof(userService));
 
             ConfigurePasswordFields();
+            Theme.Dialog(this, "CHANGE PASSWORD",
+                new (string, Control)[]
+                {
+                    ("Current password", textBoxCurrentPassword), ("New password", textBoxNewPassword1),
+                    ("Re-enter new", textBoxNewPassword2)
+                },
+                btnSave);
         }
 
         private void ConfigurePasswordFields()

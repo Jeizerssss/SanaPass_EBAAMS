@@ -1,4 +1,5 @@
-﻿using SanaPass_EBAAMS.Interfaces;
+﻿using SanaPass_EBAAMS.Helpers;
+using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
 using System;
 using System.Windows.Forms;
@@ -26,6 +27,15 @@ namespace SanaPass_EBAAMS.Forms
             _userService = userService
                 ?? throw new ArgumentNullException(nameof(userService));
 
+            // Status and role are changed by an administrator under Users.
+            Theme.Dialog(this, "EDIT PROFILE",
+                new (string, Control)[]
+                {
+                    ("First Name", textBoxUserFName), ("Middle Name", textBoxUserMiddleName),
+                    ("Last Name", textBoxUserLName), ("Username", textBox1),
+                    ("Email", textBoxUserEmail), ("Contact No.", textBoxContactNo)
+                },
+                btnSave);
             LoadUserDetails();
         }
 
@@ -47,10 +57,8 @@ namespace SanaPass_EBAAMS.Forms
             textBoxUserLName.Text = _currentUser.uLName;
             textBoxUserMiddleName.Text = _currentUser.uMName;
             textBox1.Text = _currentUser.username;
-            textBoxUserEmail.Text = _currentUser.uEmail;
-            textBoxContactNo.Text = _currentUser.uContactNumber;
-            cmbBoxStatus.Text = _currentUser.uStatus;
-            cmbBoxRole.Text = _currentUser.uRole;
+            textBoxUserEmail.Text = _currentUser.HasNoEmail ? string.Empty : _currentUser.uEmail;
+            textBoxContactNo.Text = _currentUser.HasNoContact ? string.Empty : _currentUser.uContactNumber;
 
             textBox1.ReadOnly = true;
         }
@@ -71,12 +79,21 @@ namespace SanaPass_EBAAMS.Forms
             string contactNumber = textBoxContactNo.Text.Trim();
 
             if (string.IsNullOrWhiteSpace(firstName) ||
-                string.IsNullOrWhiteSpace(lastName) ||
-                string.IsNullOrWhiteSpace(email) ||
-                string.IsNullOrWhiteSpace(contactNumber))
+                string.IsNullOrWhiteSpace(lastName))
             {
                 MessageBox.Show(
-                    "First name, last name, email, and contact number are required.",
+                    "First name and last name are required.",
+                    "Validation Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+
+                return;
+            }
+
+            if (email.Length > 0 && !email.Contains("@"))
+            {
+                MessageBox.Show(
+                    "Enter a valid email, or leave it blank.",
                     "Validation Error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
@@ -87,6 +104,7 @@ namespace SanaPass_EBAAMS.Forms
             bool updated = _userService.updateProfile(
                 _currentUser.userID,
                 firstName,
+                textBoxUserMiddleName.Text.Trim(),
                 lastName,
                 email,
                 contactNumber);

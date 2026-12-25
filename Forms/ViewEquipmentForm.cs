@@ -1,4 +1,5 @@
-﻿using System;
+﻿using SanaPass_EBAAMS.Helpers;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -19,20 +20,39 @@ namespace SanaPass_EBAAMS.Forms
         private readonly int _equipmentID;
         private readonly IEquipmentService _equipmentService;
         private Equipment _equipment;
+        private readonly bool _isAdmin;
         public bool DataChanged { get; set; } = false;
 
         public ViewEquipmentForm()
         {
             InitializeComponent();
-            btnEdit.Click += btnEdit_Click;
             btnDelete.Click += btnDelete_Click;
+            btnDelete.Text = "Retire";
+            Theme.Dialog(this, "EQUIPMENT DETAILS",
+                new (string, Control)[]
+                {
+                    ("ID", txtEquipmentID), ("Name", textName), ("Description", textEquipmentDescription),
+                    ("Category", textCategory), ("Location", textLocation),
+                    ("Status", textStatus), ("Condition", textCondition)
+                },
+                btnBack, btnDelete, btnEdit);
         }
 
         public ViewEquipmentForm(
             int equipmentID,
-            IEquipmentService equipmentService)
+            IEquipmentService equipmentService,
+            bool isAdmin)
             : this()
         {
+            _isAdmin = isAdmin;
+
+            if (!isAdmin)
+            {
+                // Staff update status and condition only; retiring is an admin action.
+                btnDelete.Visible = false;
+                btnBack.Location = btnDelete.Location;
+            }
+
             _equipmentID = equipmentID;
             _equipmentService = equipmentService
                 ?? throw new ArgumentNullException(nameof(equipmentService));
@@ -71,8 +91,10 @@ namespace SanaPass_EBAAMS.Forms
                 txtEquipmentID.Text = _equipment.equipmentID.ToString();
                 textName.Text = _equipment.eName;
                 textEquipmentDescription.Text = _equipment.eDesc;
-                textCategory.Text = _equipment.categoryID.ToString();
-                textLocation.Text = _equipment.locationID.ToString();
+                textCategory.Text = new CategoryRepository(new MySqlConnectionFactory())
+                    .getById(_equipment.categoryID)?.cName;
+                textLocation.Text = new LocationRepository(new MySqlConnectionFactory())
+                    .getById(_equipment.locationID)?.lName;
                 textStatus.Text = _equipment.eStatus;
                 textCondition.Text = _equipment.eCondition;
             }
@@ -94,37 +116,27 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            using (var editForm = new Form
+            using (var editForm = new Form { Text = "Edit Equipment" })
             {
-                Text = "Edit Equipment",
-                StartPosition = FormStartPosition.CenterParent,
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                MinimizeBox = false,
-                MaximizeBox = false,
-                ClientSize = new System.Drawing.Size(440, 290)
-            })
-            {
-                var nameBox = new TextBox { Text = _equipment.eName, Dock = DockStyle.Fill };
-                var descriptionBox = new TextBox { Text = _equipment.eDesc, Dock = DockStyle.Fill, Multiline = true };
-                var statusBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+                var nameBox = new TextBox { Text = _equipment.eName };
+                var descriptionBox = new TextBox { Text = _equipment.eDesc, Multiline = true };
+                var statusBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
                 statusBox.Items.AddRange(new object[] { "Available", "Issued", "Under Maintenance", "Retired" });
+                if (!_isAdmin) statusBox.Items.Remove("Retired");
                 if (!statusBox.Items.Contains(_equipment.eStatus)) statusBox.Items.Add(_equipment.eStatus);
+                var conditionBox = new TextBox { Text = _equipment.eCondition };
+                var saveButton = new Button { Text = "Save", DialogResult = DialogResult.OK };
+                var cancelButton = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
+                Theme.Dialog(editForm, "EDIT EQUIPMENT",
+                    _isAdmin
+                        ? new (string, Control)[]
+                        {
+                            ("Name", nameBox), ("Description", descriptionBox),
+                            ("Status", statusBox), ("Condition", conditionBox)
+                        }
+                        : new (string, Control)[] { ("Status", statusBox), ("Condition", conditionBox) },
+                    cancelButton, saveButton);
                 statusBox.SelectedItem = _equipment.eStatus;
-                var conditionBox = new TextBox { Text = _equipment.eCondition, Dock = DockStyle.Fill };
-                var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 5 };
-                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-                AddEditRow(layout, 0, "Name", nameBox);
-                AddEditRow(layout, 1, "Description", descriptionBox);
-                AddEditRow(layout, 2, "Status", statusBox);
-                AddEditRow(layout, 3, "Condition", conditionBox);
-                var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-                var saveButton = new Button { Text = "Save", DialogResult = DialogResult.OK, AutoSize = true };
-                var cancelButton = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
-                buttons.Controls.Add(cancelButton);
-                buttons.Controls.Add(saveButton);
-                layout.Controls.Add(buttons, 1, 4);
-                editForm.Controls.Add(layout);
                 editForm.AcceptButton = saveButton;
                 editForm.CancelButton = cancelButton;
 
@@ -137,25 +149,16 @@ namespace SanaPass_EBAAMS.Forms
 
                 try
                 {
-                    using (var conn = new MySqlConnectionFactory().CreateConnection())
+                    var edited = _equipmentService.getEquipmentById(_equipmentID);
+                    edited.eName = _isAdmin ? nameBox.Text.Trim() : edited.eName;
+                    edited.eDesc = _isAdmin ? descriptionBox.Text.Trim() : edited.eDesc;
+                    edited.eStatus = statusBox.SelectedItem.ToString();
+                    edited.eCondition = conditionBox.Text.Trim();
+
+                    if (!_equipmentService.updateEquipmentDetails(edited))
                     {
-                        conn.Open();
-                        const string query = @"UPDATE Equipments SET eName = @name, eDesc = @description,
-                                               eStatus = @status, eCondition = @condition
-                                               WHERE equipmentID = @id";
-                        using (var cmd = new MySqlCommand(query, conn))
-                        {
-                            cmd.Parameters.AddWithValue("@name", nameBox.Text.Trim());
-                            cmd.Parameters.AddWithValue("@description", descriptionBox.Text.Trim());
-                            cmd.Parameters.AddWithValue("@status", statusBox.SelectedItem.ToString());
-                            cmd.Parameters.AddWithValue("@condition", conditionBox.Text.Trim());
-                            cmd.Parameters.AddWithValue("@id", _equipmentID);
-                            if (cmd.ExecuteNonQuery() == 0)
-                            {
-                                MessageBox.Show("No equipment record was updated.", "Edit Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                                return;
-                            }
-                        }
+                        MessageBox.Show("No equipment record was updated.", "Edit Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
                     }
 
                     DataChanged = true;
@@ -168,18 +171,11 @@ namespace SanaPass_EBAAMS.Forms
             }
         }
 
-        private static void AddEditRow(TableLayoutPanel layout, int row, string label, Control control)
-        {
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
-            layout.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
-            layout.Controls.Add(control, 1, row);
-        }
-
         private void btnDelete_Click(object sender, EventArgs e)
         {
             DialogResult confirmResult = MessageBox.Show(
-                "Are you sure you want to delete this equipment item?",
-                "Confirm Delete",
+                "Retire this equipment item? It can no longer be borrowed, and its history is kept.",
+                "Confirm Retirement",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
 
@@ -196,7 +192,7 @@ namespace SanaPass_EBAAMS.Forms
                 if (!deleted)
                 {
                     MessageBox.Show(
-                        "The equipment could not be deleted.",
+                        "The equipment could not be retired.",
                         "Delete Error",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Error);
@@ -207,7 +203,7 @@ namespace SanaPass_EBAAMS.Forms
                 DataChanged = true;
 
                 MessageBox.Show(
-                    "Equipment deleted successfully.",
+                    "Equipment retired.",
                     "Success",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);

@@ -9,16 +9,19 @@ namespace SanaPass_EBAAMS.Services
     {
         private readonly IRequestRepository _requestRepository;
         private readonly IEquipmentRepository _equipmentRepository;
+        private readonly ITransactionLogRepository _transactionLogRepository;
 
         public RequestService(
             IRequestRepository requestRepository,
-            IEquipmentRepository equipmentRepository = null)
+            IEquipmentRepository equipmentRepository = null,
+            ITransactionLogRepository transactionLogRepository = null)
         {
             _requestRepository =
                 requestRepository
                 ?? throw new ArgumentNullException(nameof(requestRepository));
 
             _equipmentRepository = equipmentRepository;
+            _transactionLogRepository = transactionLogRepository;
         }
 
         public IEnumerable<Request> getAllRequests()
@@ -38,6 +41,8 @@ namespace SanaPass_EBAAMS.Services
 
         public bool createRequest(Request request)
         {
+            Access.Require(Access.Borrower);
+
             if (request == null ||
                 request.userID <= 0 ||
                 request.equipmentID <= 0 ||
@@ -58,114 +63,31 @@ namespace SanaPass_EBAAMS.Services
                 }
             }
 
-            request.rStatus = "Pending";
-            request.rDate = DateTime.Now;
+            request.rStatus = "Pending Approval";
 
-            return _requestRepository.add(request);
-        }
-
-        public bool approveRequest(int requestId)
-        {
-            if (requestId <= 0)
+            // The borrower may pick a later borrow date, never an earlier one.
+            if (request.rDate.Date <= DateTime.Today)
             {
-                return false;
+                request.rDate = DateTime.Now;
             }
 
-            Request request =
-                _requestRepository.getById(requestId);
-
-            if (request == null ||
-                (!IsStatus(request.rStatus, "Pending") &&
-                 !IsStatus(request.rStatus, "Pending Approval")))
+            using (var scope = BorrowRules.Transaction())
             {
-                return false;
-            }
-
-            if (_equipmentRepository == null)
-            {
-                return _requestRepository.updateStatus(
-                    requestId,
-                    "Approved");
-            }
-
-            Equipment equipment =
-                _equipmentRepository.getById(request.equipmentID);
-
-            if (equipment == null ||
-                !IsStatus(equipment.eStatus, "Available") ||
-                !_equipmentRepository.updateStatus(
-                    equipment.equipmentID,
-                    "Issued"))
-            {
-                return false;
-            }
-
-            if (_requestRepository.updateStatus(
-                requestId,
-                "Pending Return"))
-            {
-                return true;
-            }
-
-            _equipmentRepository.updateStatus(
-                equipment.equipmentID,
-                "Available");
-
-            return false;
-        }
-
-        public bool returnEquipment(int requestId)
-        {
-            if (requestId <= 0)
-            {
-                return false;
-            }
-
-            Request request =
-                _requestRepository.getById(requestId);
-
-            if (request == null ||
-                (!IsStatus(request.rStatus, "Pending Return") &&
-                 !IsStatus(request.rStatus, "Issued")))
-            {
-                return false;
-            }
-
-            Equipment equipment = null;
-
-            if (_equipmentRepository != null)
-            {
-                equipment =
-                    _equipmentRepository.getById(request.equipmentID);
-
-                if (equipment == null ||
-                    !_equipmentRepository.updateStatus(
-                        equipment.equipmentID,
-                        "Available"))
+                if (!_requestRepository.add(request) ||
+                    !Log(request.requestID, "REQUEST_SUBMITTED"))
                 {
                     return false;
                 }
-            }
 
-            if (_requestRepository.updateStatus(
-                requestId,
-                "Returned"))
-            {
+                scope.Complete();
                 return true;
             }
-
-            if (equipment != null)
-            {
-                _equipmentRepository.updateStatus(
-                    equipment.equipmentID,
-                    "Issued");
-            }
-
-            return false;
         }
 
         public bool cancelRequest(int requestId, int userId)
         {
+            Access.Require(Access.Borrower);
+
             if (requestId <= 0 || userId <= 0)
             {
                 return false;
@@ -190,9 +112,29 @@ namespace SanaPass_EBAAMS.Services
                 return false;
             }
 
-            return _requestRepository.updateStatus(
-                requestId,
-                "Cancelled");
+            using (var scope = BorrowRules.Transaction())
+            {
+                if (!_requestRepository.updateStatus(requestId, "Cancelled") ||
+                    !Log(requestId, "REQUEST_CANCELLED"))
+                {
+                    return false;
+                }
+
+                scope.Complete();
+                return true;
+            }
+        }
+
+        // Borrower actions have no employee, so handledBy stays empty.
+        private bool Log(int requestID, string type)
+        {
+            return _transactionLogRepository == null ||
+                _transactionLogRepository.add(new TransactionLog
+                {
+                    tlDate = DateTime.Now,
+                    requestID = requestID,
+                    tlType = type
+                });
         }
 
         private static bool IsStatus(

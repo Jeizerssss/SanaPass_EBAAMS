@@ -1,5 +1,9 @@
-﻿using SanaPass_EBAAMS.Interfaces;
+﻿using SanaPass_EBAAMS.Helpers;
+using System.Collections.Generic;
+using SanaPass_EBAAMS.DataRepo;
+using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
+using SanaPass_EBAAMS.Services;
 using System;
 using System.Drawing;
 using System.Linq;
@@ -11,6 +15,7 @@ namespace SanaPass_EBAAMS.Forms
     {
         private readonly User _currentUser;
         private readonly IRequestService _requestService;
+        private readonly IEquipmentService _equipmentService;
 
         public event EventHandler BrowseCatalogRequested;
         public event EventHandler ViewAllRequestsRequested;
@@ -19,19 +24,57 @@ namespace SanaPass_EBAAMS.Forms
         {
             InitializeComponent();
             ConfigureRecentRequestsGrid();
+            BuildLayout();
+        }
+
+        private Label _greeting;
+
+        private void BuildLayout()
+        {
+            AutoScaleMode = AutoScaleMode.None;
+            Controls.Clear();
+            BackColor = Color.White;
+
+            var header = Theme.Header("Hello!", lblBorrowerAccount, btnViewAllRequests, btnBorrowNewItem);
+            Theme.Button(btnBorrowNewItem, false);
+            _greeting = (Label)header.GetControlFromPosition(0, 0).Controls[0];
+            var cards = Theme.CardRow(170,
+                Theme.Card("ACTIVE BORROWS", lblActiveBorrowsCount),
+                Theme.Card("PENDING REQUESTS", lblPendingRequestsCount),
+                Theme.Card("OUTSTANDING FINES (PHP)", lblBalanceAmount));
+            var caption = new Label
+            {
+                Text = "Recent requests",
+                Dock = DockStyle.Top,
+                Height = 34,
+                Font = Theme.Bold,
+                ForeColor = Theme.Maroon,
+                Padding = new Padding(12, 8, 0, 0)
+            };
+            Theme.Grid(dgvMyRecentRequests);
+
+            Controls.Add(dgvMyRecentRequests);
+            Controls.Add(caption);
+            Controls.Add(cards);
+            Controls.Add(header);
+            dgvMyRecentRequests.BringToFront();
         }
 
         public BDashboard(
             User currentUser,
-            IRequestService requestService) : this()
+            IRequestService requestService,
+            IEquipmentService equipmentService) : this()
         {
+            _equipmentService = equipmentService
+                ?? throw new ArgumentNullException(nameof(equipmentService));
+
             _currentUser = currentUser
                 ?? throw new ArgumentNullException(nameof(currentUser));
 
             _requestService = requestService
                 ?? throw new ArgumentNullException(nameof(requestService));
 
-            lblWelcome.Text = $"Hello, {_currentUser.username}";
+            _greeting.Text = $"Hello, {_currentUser.uFName}";
             lblBorrowerAccount.Text =
                 $"Borrower ID: {_currentUser.userID}";
 
@@ -66,7 +109,7 @@ namespace SanaPass_EBAAMS.Forms
                 {
                     Name = "rDate",
                     DataPropertyName = "rDate",
-                    HeaderText = "Date Requested",
+                    HeaderText = "Borrow Date",
                     DefaultCellStyle =
                     {
                         Format = "yyyy-MM-dd"
@@ -99,20 +142,48 @@ namespace SanaPass_EBAAMS.Forms
 
             try
             {
-                var recentRequests = _requestService
+                var requests = _requestService
                     .getRequestsByUserId(_currentUser.userID)
-                    .OrderByDescending(request => request.rDate)
-                    .Take(10)
                     .ToList();
 
-                dgvMyRecentRequests.DataSource = recentRequests;
+                var equipmentNames = _equipmentService
+                    .getAllEquipment()
+                    .ToDictionary(item => item.equipmentID, item => item.eName);
 
-                int pendingCount = recentRequests.Count(request =>
+                dgvMyRecentRequests.DataSource = requests
+                    .OrderByDescending(request => request.rDate)
+                    .Take(10)
+                    .Select(request => new
+                    {
+                        eName = equipmentNames.TryGetValue(request.equipmentID, out string name) ? name : string.Empty,
+                        request.rDate,
+                        request.rStatus,
+                        request.rDesc
+                    })
+                    .ToList();
+
+                int pendingCount = requests.Count(request =>
+                    request.rStatus == "Pending" ||
                     request.rStatus == "Pending Approval" ||
                     request.rStatus == "Pending Release");
 
-                int activeBorrowCount = recentRequests.Count(request =>
-                    request.rStatus == "Pending Return");
+                int activeBorrowCount = requests.Count(request =>
+                    request.rStatus == "Pending Return" ||
+                    request.rStatus == "Issued");
+
+                var requestIDs = new HashSet<int>(requests.Select(request => request.requestID));
+                var factory = new MySqlConnectionFactory();
+                var fines = new FineRepository(factory);
+                var fineService = new FineService(
+                    fines,
+                    new RequestRepository(factory),
+                    new PaymentHistoryRepository(factory),
+                    new TransactionLogRepository(factory));
+                double outstanding = fines.getAll()
+                    .Where(fine => requestIDs.Contains(fine.requestID))
+                    .Sum(fine => fineService.getBalance(fine));
+
+                lblBalanceAmount.Text = outstanding.ToString("N2");
 
                 lblPendingRequestsCount.Text =
                     pendingCount.ToString();

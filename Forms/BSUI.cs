@@ -21,12 +21,6 @@ namespace SanaPass_EBAAMS.Forms
         private readonly IRequestService _requestService;
         private readonly IUserService _userService;
         private readonly Button[] _navigationButtons;
-        private BDashboard dashboardControl;
-        private BrowseCatalog browseControl;
-        private FinesAndPenalties finesControl;
-        private MyRequests requestControl;
-        
-
         public BSUI()
         {
             InitializeComponent();
@@ -39,6 +33,8 @@ namespace SanaPass_EBAAMS.Forms
                 btnFinesAndPenalties,
                 btnProfile
             };
+
+            Load += (sender, e) => ShowDashboard();
         }
 
         public BSUI(
@@ -64,75 +60,71 @@ namespace SanaPass_EBAAMS.Forms
                 userService
                 ?? throw new ArgumentNullException(nameof(userService));
 
-            dashboardControl = new BDashboard();
+            Theme.Shell(this, pnlSideBar, panelContainer, pBoxLogo, lblSystemName,
+                new[] { btnDashboard, btnBrowseCatalog, btnMyRequests, btnFinesAndPenalties },
+                new[] { btnProfile, btnLogout });
+            panelContainer.Padding = new Padding(24, 12, 24, 12);
+            ApplyMinimalStyle();
+        }
 
-            browseControl = new BrowseCatalog(
-                _equipmentService,
-                _requestService,
-                _currentUser);
+        private void ShowDashboard()
+        {
+            if (_currentUser == null)
+            {
+                return;
+            }
 
-            requestControl = new MyRequests(
-                _requestService,
-                _currentUser.userID);
-
-            finesControl = new FinesAndPenalties();
+            var dashboard = new BDashboard(_currentUser, _requestService, _equipmentService);
+            dashboard.BrowseCatalogRequested += btnBrowseCatalog_Click;
+            dashboard.ViewAllRequestsRequested += btnMyRequests_Click;
+            HighlightButton(btnDashboard);
+            SwitchUserControl(dashboard);
         }
 
         private void SwitchUserControl(UserControl userControl)
         {
             panelContainer.Controls.Clear();
             userControl.Dock = DockStyle.Fill;
+            Theme.Minimal(userControl);
             panelContainer.Controls.Add(userControl);
             userControl.BringToFront();
         }
+
         private void HighlightButton(Button activeButton)
         {
-            Color normalColor = Color.Transparent;
-            Color highlightColor = Color.FromArgb(180, 0, 0);
+            Theme.Highlight(_navigationButtons, activeButton);
+        }
 
-            foreach (Button button in _navigationButtons)
-            {
-                button.BackColor = button == activeButton
-                    ? highlightColor
-                    : normalColor;
-            }
+        private void ApplyMinimalStyle()
+        {
+            BackgroundImage = null;
+            BackColor = Theme.Cream;
+            panelContainer.BackColor = Theme.Cream;
+            Theme.Sidebar(pnlSideBar, lblSystemName, btnDashboard, btnBrowseCatalog,
+                btnMyRequests, btnFinesAndPenalties, btnProfile, btnLogout);
         }
 
         private void btnDashboard_Click(object sender, EventArgs e)
         {
-            HighlightButton(btnDashboard);
-            NavigationButtonHelper.HighlightButton(
-                        _navigationButtons,
-                        btnDashboard);
-            SwitchUserControl(dashboardControl);
-
+            ShowDashboard();
         }
 
         private void btnBrowseCatalog_Click(object sender, EventArgs e)
         {
             HighlightButton(btnBrowseCatalog);
-            NavigationButtonHelper.HighlightButton(
-                        _navigationButtons,
-                        btnBrowseCatalog);
-            SwitchUserControl(browseControl);
+            SwitchUserControl(new BrowseCatalog(_equipmentService, _requestService, _currentUser));
         }
 
         private void btnMyRequests_Click(object sender, EventArgs e)
         {
             HighlightButton(btnMyRequests);
-            NavigationButtonHelper.HighlightButton(
-                        _navigationButtons,
-                        btnMyRequests);
-            SwitchUserControl(requestControl);
+            SwitchUserControl(new MyRequests(_requestService, _currentUser.userID));
         }
 
         private void btnFinesAndPenalties_Click(object sender, EventArgs e)
         {
             HighlightButton(btnFinesAndPenalties);
-            NavigationButtonHelper.HighlightButton(
-                        _navigationButtons,
-                        btnFinesAndPenalties);
-            SwitchUserControl(finesControl);
+            SwitchUserControl(new Fines(0, _currentUser.userID));
         }
 
         private void btnProfile_Click(object sender, EventArgs e)
@@ -149,7 +141,7 @@ namespace SanaPass_EBAAMS.Forms
 
         private void btnLogout_Click(object sender, EventArgs e)
         {
-            Close();
+            if (Theme.ConfirmLogout(this)) Close();
         }
     }
 }

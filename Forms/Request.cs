@@ -1,4 +1,6 @@
-﻿using SanaPass_EBAAMS.Interfaces;
+﻿using SanaPass_EBAAMS.DataRepo;
+using SanaPass_EBAAMS.Helpers;
+using SanaPass_EBAAMS.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -15,7 +17,10 @@ namespace SanaPass_EBAAMS.Forms
     public partial class BorrowRequests : UserControl
     {
         private readonly IRequestService _requestService;
-        private readonly int? _userID;
+        private readonly IBorrowService _borrowService;
+        private readonly int _handledBy;
+        private readonly Button _btnRelease = new Button { Text = "Release" };
+        private readonly Button _btnReject = new Button { Text = "Reject" };
         private List<SanaPass_EBAAMS.Models.Request> _requests =
             new List<SanaPass_EBAAMS.Models.Request>();
 
@@ -29,24 +34,74 @@ namespace SanaPass_EBAAMS.Forms
             btnAApproveAll.Click += btnAApproveAll_Click;
             btnAReturnAll.Click += btnAReturnAll_Click;
             cmbAFilterStatus.SelectedIndexChanged += textBox1_TextChanged;
-            btnAApproveAll.Text = "Approve & Issue";
+            btnAApproveAll.Text = "Approve";
+            btnAReturnAll.Text = "Return";
+            _btnRelease.Click += btnRelease_Click;
+            _btnReject.Click += btnReject_Click;
             cmbAFilterStatus.Items.AddRange(new object[]
             {
                 "All", "Pending", "Pending Approval", "Pending Release",
-                "Pending Return", "Approved", "Returned", "Rejected"
+                "Pending Return", "Returned", "Rejected", "Cancelled"
             });
             cmbAFilterStatus.SelectedIndex = 0;
+            Theme.ListPage(this, "REQUESTS",
+                new Control[] { txtBoxARequestSearch, cmbAFilterStatus, btnARefreshRequest },
+                dgvARequests,
+                new Control[] { label1, lblATotalRequest },
+                new[] { btnAApproveAll, _btnRelease, btnAReturnAll, _btnReject, btnARequestDetails });
+            Theme.Button(btnAApproveAll, false);
+            Theme.Placeholder(txtBoxARequestSearch, "Enter search");
+            txtBoxARequestSearch.TextChanged += textBox1_TextChanged;
+            dgvARequests.SelectionChanged += (sender, e) => UpdateActions();
+            dgvARequests.DataBindingComplete += (sender, e) => UpdateActions();
         }
 
-        // 2. Dependency Injection constructor used by ASUI to pass the service
-        public BorrowRequests(IRequestService requestService, int? userID = null) : this()
+        // 2. Dependency Injection constructor used by the admin and staff dashboards
+        public BorrowRequests(
+            IRequestService requestService,
+            IBorrowService borrowService,
+            int handledBy,
+            bool isAdmin) : this()
         {
+            // Administrators approve; releasing and receiving items is staff work.
+            _btnRelease.Visible = !isAdmin;
+            btnAReturnAll.Visible = !isAdmin;
+
             _requestService = requestService
                 ?? throw new ArgumentNullException(nameof(requestService));
-            _userID = userID;
-            btnAApproveAll.Visible = !_userID.HasValue;
-            btnAReturnAll.Visible = !_userID.HasValue;
+            _borrowService = borrowService
+                ?? throw new ArgumentNullException(nameof(borrowService));
+            _handledBy = handledBy;
+            LoadNames();
             LoadBorrowRequests();
+        }
+
+        private readonly Dictionary<int, string> _borrowerNames = new Dictionary<int, string>();
+        private readonly Dictionary<int, string> _equipmentNames = new Dictionary<int, string>();
+
+        private void LoadNames()
+        {
+            var factory = new MySqlConnectionFactory();
+
+            foreach (var user in new UserRepository(factory).getAll())
+            {
+                _borrowerNames[user.userID] = $"{user.uFName} {user.uLName}";
+            }
+
+            foreach (var item in new EquipmentRepository(factory).getAll())
+            {
+                _equipmentNames[item.equipmentID] = item.eName;
+            }
+
+            Theme.ShowNames(dgvARequests, "userID", "Borrower", _borrowerNames);
+            Theme.ShowNames(dgvARequests, "equipmentID", "Equipment", _equipmentNames);
+            dgvARequests.Columns["rLocation"].Visible = false;
+        }
+
+        private static bool NameMatches(Dictionary<int, string> names, int id, string search)
+        {
+            return names.TryGetValue(id, out string name) &&
+                name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private void BorrowRequests_Load(object sender, EventArgs e)
@@ -61,10 +116,7 @@ namespace SanaPass_EBAAMS.Forms
         {
             try
             {
-                // TODO: Fetch your request data and bind it to your DataGridView (e.g., dgvRequests)
-                _requests = (_userID.HasValue
-                    ? _requestService.getRequestsByUserId(_userID.Value)
-                    : _requestService.getAllRequests()).ToList();
+                _requests = _requestService.getAllRequests().ToList();
                 ApplyRequestFilters();
             }
             catch (Exception ex)
@@ -92,6 +144,9 @@ namespace SanaPass_EBAAMS.Forms
         {
             dgvARequests.Columns.Clear();
             dgvARequests.AutoGenerateColumns = false;
+            dgvARequests.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            dgvARequests.MultiSelect = true;
+            dgvARequests.AllowUserToAddRows = false;
 
             // Define columns manually for precise control
             dgvARequests.Columns.Add(new DataGridViewTextBoxColumn()
@@ -134,7 +189,7 @@ namespace SanaPass_EBAAMS.Forms
             {
                 Name = "rDate",
                 DataPropertyName = "rDate",
-                HeaderText = "Date Requested",
+                HeaderText = "Borrow Date",
                 Width = 120,
                 ReadOnly = true
             });
@@ -169,6 +224,8 @@ namespace SanaPass_EBAAMS.Forms
             var filtered = _requests.Where(request =>
                 (string.IsNullOrEmpty(search) ||
                  request.requestID.ToString().Contains(search) ||
+                 NameMatches(_borrowerNames, request.userID, search) ||
+                 NameMatches(_equipmentNames, request.equipmentID, search) ||
                  request.userID.ToString().Contains(search) ||
                  request.equipmentID.ToString().Contains(search) ||
                  (request.rDesc ?? string.Empty).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0) &&
@@ -202,51 +259,118 @@ namespace SanaPass_EBAAMS.Forms
                 MessageBoxIcon.Information);
         }
 
+        private void UpdateActions()
+        {
+            var statuses = dgvARequests.SelectedRows
+                .Cast<DataGridViewRow>()
+                .Select(row => (row.DataBoundItem as SanaPass_EBAAMS.Models.Request)?.rStatus)
+                .ToList();
+
+            bool awaiting = statuses.Any(status => status == "Pending" || status == "Pending Approval");
+            btnAApproveAll.Enabled = awaiting;
+            _btnReject.Enabled = awaiting;
+            _btnRelease.Enabled = statuses.Contains("Pending Release");
+            btnAReturnAll.Enabled = statuses.Contains("Pending Return") || statuses.Contains("Issued");
+            btnARequestDetails.Enabled = statuses.Count > 0;
+        }
+
         private void btnAApproveAll_Click(object sender, EventArgs e)
         {
-            var pendingRequests = _requests.Where(request =>
-                request.rStatus == "Pending" || request.rStatus == "Pending Approval").ToList();
+            RunOnSelected("approve",
+                request => _borrowService.approveRequest(request.requestID, _handledBy));
+        }
 
-            if (pendingRequests.Count == 0)
+        private void btnRelease_Click(object sender, EventArgs e)
+        {
+            RunOnSelected("release",
+                request => _borrowService.releaseEquipment(request.requestID, _handledBy));
+        }
+
+        private void btnReject_Click(object sender, EventArgs e)
+        {
+            string reason = null;
+
+            RunOnSelected("reject",
+                request => _borrowService.rejectRequest(request.requestID, _handledBy, reason),
+                count => AskRejectionReason(count, out reason));
+        }
+
+        private bool AskRejectionReason(int count, out string reason)
+        {
+            using (var dialog = new Form { Text = "Reject Requests" })
             {
-                MessageBox.Show("There are no pending requests to approve.", "No Pending Requests",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
+                var reasonBox = new TextBox { Multiline = true, MaxLength = 150 };
+                var reject = new Button { Text = "Reject", DialogResult = DialogResult.OK };
+                var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
+                Theme.Dialog(dialog, $"REJECT {count} REQUEST(S)",
+                    new (string, Control)[] { ("Reason (optional)", reasonBox) },
+                    cancel, reject);
+                dialog.CancelButton = cancel;
 
-            if (MessageBox.Show($"Approve and issue equipment for all {pendingRequests.Count} pending requests?", "Confirm Approval",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-            {
-                return;
+                bool confirmed = dialog.ShowDialog(this) == DialogResult.OK;
+                reason = reasonBox.Text;
+                return confirmed;
             }
-
-            int updated = pendingRequests.Count(request => _requestService.approveRequest(request.requestID));
-            LoadBorrowRequests();
-            MessageBox.Show($"Approved {updated} of {pendingRequests.Count} requests.", "Approval Complete",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void btnAReturnAll_Click(object sender, EventArgs e)
         {
-            var returnRequests = _requests.Where(request =>
-                request.rStatus == "Pending Return" || request.rStatus == "Issued").ToList();
-
-            if (returnRequests.Count == 0)
+            RunOnSelected("return", request =>
             {
-                MessageBox.Show("There are no active borrows to return.", "No Active Borrows",
+                DialogResult damaged = MessageBox.Show(
+                    $"Request #{request.requestID}: was the equipment returned damaged?",
+                    "Return Condition",
+                    MessageBoxButtons.YesNoCancel,
+                    MessageBoxIcon.Question);
+
+                return damaged != DialogResult.Cancel &&
+                    _borrowService.processReturn(
+                        request.requestID,
+                        _handledBy,
+                        damaged == DialogResult.Yes ? "Damaged" : "Good",
+                        DateTime.Now);
+            });
+        }
+
+        private void RunOnSelected(
+            string action,
+            Func<SanaPass_EBAAMS.Models.Request, bool> run,
+            Func<int, bool> confirm = null)
+        {
+            if (_borrowService == null)
+            {
+                return;
+            }
+
+            var selected = dgvARequests.SelectedRows
+                .Cast<DataGridViewRow>()
+                .Select(row => row.DataBoundItem as SanaPass_EBAAMS.Models.Request)
+                .Where(request => request != null)
+                .ToList();
+
+            if (selected.Count == 0)
+            {
+                MessageBox.Show($"Select at least one request to {action}.", "No Selection",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
-            if (MessageBox.Show($"Mark all {returnRequests.Count} active borrows as returned?", "Confirm Return",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            bool confirmed = confirm != null
+                ? confirm(selected.Count)
+                : MessageBox.Show($"Do you want to {action} {selected.Count} selected request(s)?", "Confirm",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+
+            if (!confirmed)
             {
                 return;
             }
 
-            int updated = returnRequests.Count(request => _requestService.returnEquipment(request.requestID));
+            int updated = selected.Count(run);
             LoadBorrowRequests();
-            MessageBox.Show($"Marked {updated} of {returnRequests.Count} requests as returned.", "Return Complete",
+            MessageBox.Show(
+                $"Completed {updated} of {selected.Count}. Requests in the wrong status, " +
+                "or for equipment that is not available, were skipped.",
+                "Requests Updated",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 

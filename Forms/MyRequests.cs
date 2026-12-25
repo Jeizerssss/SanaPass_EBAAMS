@@ -1,4 +1,6 @@
-﻿using SanaPass_EBAAMS.Interfaces;
+﻿using SanaPass_EBAAMS.DataRepo;
+using SanaPass_EBAAMS.Helpers;
+using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
 using System;
 using System.Collections.Generic;
@@ -25,6 +27,13 @@ namespace SanaPass_EBAAMS.Forms
             btnCancel.Click += btnCancel_Click;
 
             btnCancel.Enabled = false;
+
+            Theme.ListPage(this, "MY REQUESTS",
+                new Control[] { comboBox1, btnRefresh },
+                dgvMyRequests,
+                new Control[] { lblMyRequestsDescription },
+                new[] { btnCancel });
+            lblMyRequestsDescription.Text = "Select a pending request to cancel it.";
         }
 
         public MyRequests(
@@ -37,6 +46,11 @@ namespace SanaPass_EBAAMS.Forms
                 ?? throw new ArgumentNullException(nameof(requestService));
 
             _userID = userID;
+
+            Theme.ShowNames(dgvMyRequests, "equipmentID", "Equipment",
+                new EquipmentRepository(new MySqlConnectionFactory())
+                    .getAll()
+                    .ToDictionary(item => item.equipmentID, item => item.eName));
 
             LoadRequests();
         }
@@ -72,7 +86,7 @@ namespace SanaPass_EBAAMS.Forms
             {
                 Name = "rDate",
                 DataPropertyName = "rDate",
-                HeaderText = "Date",
+                HeaderText = "Borrow Date",
                 Width = 130
             });
 

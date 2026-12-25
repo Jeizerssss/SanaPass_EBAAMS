@@ -1,4 +1,5 @@
-﻿using System;
+﻿using SanaPass_EBAAMS.Helpers;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -9,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
+using SanaPass_EBAAMS.Services;
 
 namespace SanaPass_EBAAMS
 {
@@ -45,52 +47,27 @@ namespace SanaPass_EBAAMS
         private void InitializeFormControls()
         {
             Text = "Add Maintenance Record";
-            ClientSize = new System.Drawing.Size(520, 360);
 
-            var layout = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                Padding = new Padding(18),
-                ColumnCount = 2,
-                RowCount = 5
-            };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-
-            cmbEquipment = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            dtpDate = new DateTimePicker { Dock = DockStyle.Fill, Format = DateTimePickerFormat.Short, Value = DateTime.Today };
-            cmbStatus = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+            cmbEquipment = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            dtpDate = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today };
+            cmbStatus = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
             cmbStatus.Items.AddRange(new object[] { "Under Maintenance", "In Progress", "Completed" });
-            cmbStatus.SelectedIndex = 0;
-            txtDescription = new TextBox { Dock = DockStyle.Fill, Multiline = true, Height = 90 };
-            btnSave = new Button { Text = "Save", AutoSize = true };
-            btnCancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
+            txtDescription = new TextBox { Multiline = true };
+            btnSave = new Button { Text = "Save" };
+            btnCancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
             btnSave.Click += btnSave_Click;
             btnCancel.Click += (sender, e) => Close();
 
-            AddRow(layout, 0, "Equipment", cmbEquipment);
-            AddRow(layout, 1, "Date", dtpDate);
-            AddRow(layout, 2, "Status", cmbStatus);
-            AddRow(layout, 3, "Description", txtDescription);
-
-            var buttons = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.RightToLeft
-            };
-            buttons.Controls.Add(btnCancel);
-            buttons.Controls.Add(btnSave);
-            layout.Controls.Add(buttons, 1, 4);
-            Controls.Add(layout);
+            Theme.Dialog(this, "ADD MAINTENANCE",
+                new (string, Control)[]
+                {
+                    ("Equipment", cmbEquipment), ("Date", dtpDate),
+                    ("Status", cmbStatus), ("Description", txtDescription)
+                },
+                btnCancel, btnSave);
+            cmbStatus.SelectedIndex = 0;
             AcceptButton = btnSave;
             CancelButton = btnCancel;
-        }
-
-        private static void AddRow(TableLayoutPanel layout, int row, string label, Control control)
-        {
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
-            layout.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
-            layout.Controls.Add(control, 1, row);
         }
 
         private void LoadEquipment()
@@ -128,19 +105,34 @@ namespace SanaPass_EBAAMS
 
             try
             {
-                bool saved = _maintenanceRepository.add(new Maintenance
+                using (var scope = BorrowRules.Transaction())
                 {
-                    equipmentID = Convert.ToInt32(cmbEquipment.SelectedValue),
-                    mDate = dtpDate.Value.Date,
-                    mStatus = cmbStatus.SelectedItem.ToString(),
-                    mDesc = txtDescription.Text.Trim()
-                });
+                    bool saved = _maintenanceRepository.add(new Maintenance
+                    {
+                        equipmentID = Convert.ToInt32(cmbEquipment.SelectedValue),
+                        mDate = dtpDate.Value.Date,
+                        mStatus = cmbStatus.SelectedItem.ToString(),
+                        mDesc = txtDescription.Text.Trim()
+                    });
 
-                if (!saved)
-                {
-                    MessageBox.Show("The maintenance record was not saved.", "Save Error",
-                        MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
+                    if (!saved)
+                    {
+                        MessageBox.Show("The maintenance record was not saved.", "Save Error",
+                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+
+                    if ((string)cmbStatus.SelectedItem != "Completed")
+                    {
+                        var equipment = (Equipment)cmbEquipment.SelectedItem;
+                        equipment.eStatus = "Under Maintenance";
+                        _equipmentService.updateEquipmentDetails(equipment);
+                    }
+
+                    _equipmentService.logEquipmentEvent(
+                        Convert.ToInt32(cmbEquipment.SelectedValue), "MAINTENANCE_RECORDED");
+
+                    scope.Complete();
                 }
 
                 DataChanged = true;

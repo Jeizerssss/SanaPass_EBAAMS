@@ -17,7 +17,21 @@ namespace SanaPass_EBAAMS.Models
         public string uEmail { get; set; }
         public string uContactNumber { get; set; }
         public string uRole { get; set; }
+
+        // For screens only; the database keeps the field empty.
+        public string EmailDisplay => HasNoEmail ? "Did not provide" : uEmail;
+
+        // "N/A" was typed into some older records to mean the same thing.
+        public bool HasNoEmail =>
+            string.IsNullOrWhiteSpace(uEmail) ||
+            string.Equals(uEmail.Trim(), "N/A", StringComparison.OrdinalIgnoreCase);
         public string uStatus { get; set; }
+
+        public string ContactDisplay => HasNoContact ? "Did not provide" : uContactNumber;
+
+        public bool HasNoContact =>
+            string.IsNullOrWhiteSpace(uContactNumber) ||
+            string.Equals(uContactNumber.Trim(), "N/A", StringComparison.OrdinalIgnoreCase);
 
         public User()
         {

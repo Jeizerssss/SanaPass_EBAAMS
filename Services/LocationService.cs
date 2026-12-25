@@ -19,6 +19,8 @@ namespace SanaPass_EBAAMS.Services
 
         public bool createLocation(Location location)
         {
+            Access.Require(Access.Admin);
+
             if (location == null || string.IsNullOrWhiteSpace(location.lName))
                 return false;
 
@@ -27,6 +29,8 @@ namespace SanaPass_EBAAMS.Services
 
         public bool updateLocation(Location location)
         {
+            Access.Require(Access.Admin);
+
             if (location == null || location.locationID <= 0)
                 return false;
 
@@ -35,6 +39,8 @@ namespace SanaPass_EBAAMS.Services
 
         public bool removeLocation(int locationID)
         {
+            Access.Require(Access.Admin);
+
             return _locationRepository.delete(locationID);
         }
 

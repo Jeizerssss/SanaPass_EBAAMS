@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -59,6 +59,7 @@
       <HintPath>packages\System.Buffers.4.6.1\lib\net462\System.Buffers.dll</HintPath>
     </Reference>
     <Reference Include="System.Configuration" />
+    <Reference Include="System.Transactions" />
     <Reference Include="System.Configuration.ConfigurationManager, Version=10.0.0.8, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
       <HintPath>packages\System.Configuration.ConfigurationManager.10.0.8\lib\net462\System.Configuration.ConfigurationManager.dll</HintPath>
     </Reference>
@@ -114,12 +115,6 @@
     <Compile Include="Forms\ADashboard.Designer.cs">
       <DependentUpon>ADashboard.cs</DependentUpon>
     </Compile>
-    <Compile Include="Forms\EditEquipmentForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Forms\EditEquipmentForm.Designer.cs">
-      <DependentUpon>EditEquipmentForm.cs</DependentUpon>
-    </Compile>
     <Compile Include="Forms\BDashboard.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -174,29 +169,14 @@
     <Compile Include="Forms\EditUserProfile.Designer.cs">
       <DependentUpon>EditUserProfile.cs</DependentUpon>
     </Compile>
-    <Compile Include="Forms\FinesAndPenalties.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="Forms\FinesAndPenalties.Designer.cs">
-      <DependentUpon>FinesAndPenalties.cs</DependentUpon>
+    <Compile Include="Forms\ManageUserForm.cs">
+      <SubType>Form</SubType>
     </Compile>
     <Compile Include="Forms\MyRequests.cs">
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="Forms\MyRequests.Designer.cs">
       <DependentUpon>MyRequests.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Forms\ReturnMessageForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Forms\ReturnMessageForm.Designer.cs">
-      <DependentUpon>ReturnMessageForm.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Forms\SDashboard.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="Forms\SDashboard.Designer.cs">
-      <DependentUpon>SDashboard.cs</DependentUpon>
     </Compile>
     <Compile Include="Forms\UserProfile.cs">
       <SubType>Form</SubType>
@@ -240,12 +220,6 @@
     <Compile Include="Forms\Request.Designer.cs">
       <DependentUpon>Request.cs</DependentUpon>
     </Compile>
-    <Compile Include="Forms\BorrowRequestForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Forms\BorrowRequestForm.Designer.cs">
-      <DependentUpon>BorrowRequestForm.cs</DependentUpon>
-    </Compile>
     <Compile Include="Forms\SSUI.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -258,14 +232,9 @@
     <Compile Include="Forms\Users.Designer.cs">
       <DependentUpon>Users.cs</DependentUpon>
     </Compile>
-    <Compile Include="Forms\ViewRequestForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Forms\ViewRequestForm.Designer.cs">
-      <DependentUpon>ViewRequestForm.cs</DependentUpon>
-    </Compile>
     <Compile Include="Helpers\NavigationButtonHelper.cs" />
     <Compile Include="Helpers\PasswordHelper.cs" />
+    <Compile Include="Helpers\Theme.cs" />
     <Compile Include="Interfaces\IAuthService.cs" />
     <Compile Include="Interfaces\IBorrowService.cs" />
     <Compile Include="Interfaces\ICategoryRepository.cs" />
@@ -336,6 +305,8 @@
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Services\AuthService.cs" />
+    <Compile Include="Services\Access.cs" />
+    <Compile Include="Services\BorrowRules.cs" />
     <Compile Include="Services\BorrowService.cs" />
     <Compile Include="Services\CategoryService.cs" />
     <Compile Include="Services\EquipmentService.cs" />
@@ -346,9 +317,6 @@
     <Compile Include="Services\UserService.cs" />
     <EmbeddedResource Include="Forms\ADashboard.resx">
       <DependentUpon>ADashboard.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Forms\EditEquipmentForm.resx">
-      <DependentUpon>EditEquipmentForm.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Forms\BDashboard.resx">
       <DependentUpon>BDashboard.cs</DependentUpon>
@@ -378,17 +346,8 @@
     <EmbeddedResource Include="Forms\EditUserProfile.resx">
       <DependentUpon>EditUserProfile.cs</DependentUpon>
     </EmbeddedResource>
-    <EmbeddedResource Include="Forms\FinesAndPenalties.resx">
-      <DependentUpon>FinesAndPenalties.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="Forms\MyRequests.resx">
       <DependentUpon>MyRequests.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Forms\ReturnMessageForm.resx">
-      <DependentUpon>ReturnMessageForm.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Forms\SDashboard.resx">
-      <DependentUpon>SDashboard.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Forms\UserProfile.resx">
       <DependentUpon>UserProfile.cs</DependentUpon>
@@ -411,9 +370,6 @@
     <EmbeddedResource Include="Forms\Request.resx">
       <DependentUpon>Request.cs</DependentUpon>
     </EmbeddedResource>
-    <EmbeddedResource Include="Forms\BorrowRequestForm.resx">
-      <DependentUpon>BorrowRequestForm.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="Forms\Register.resx">
       <DependentUpon>Register.cs</DependentUpon>
     </EmbeddedResource>
@@ -433,9 +389,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Forms\Users.resx">
       <DependentUpon>Users.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Forms\ViewRequestForm.resx">
-      <DependentUpon>ViewRequestForm.cs</DependentUpon>
     </EmbeddedResource>
     <!-- Project resources -->
     <EmbeddedResource Include="Properties\Resources.resx">

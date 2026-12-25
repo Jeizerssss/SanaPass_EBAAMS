@@ -111,7 +111,9 @@ namespace SanaPass_EBAAMS.DataRepo
                         "@rStatus",
                         request.rStatus ?? (object)DBNull.Value);
 
-                    return cmd.ExecuteNonQuery() > 0;
+                    bool added = cmd.ExecuteNonQuery() > 0;
+                    request.requestID = (int)cmd.LastInsertedId;
+                    return added;
                 }
             }
         }

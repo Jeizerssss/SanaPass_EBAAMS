@@ -14,6 +14,14 @@ namespace SanaPass_EBAAMS
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            // Show database and other errors instead of crashing.
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (sender, e) => MessageBox.Show(
+                "The operation could not be completed. Check that MySQL is running.\n\n" + e.Exception.Message,
+                "SanaPass Error",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+
             IDbConnectionFactory connectionFactory =
                 new MySqlConnectionFactory();
 
@@ -54,17 +62,22 @@ namespace SanaPass_EBAAMS
                 new AuthService(userRepository);
 
             IEquipmentService equipmentService =
-                new EquipmentService(equipmentRepository);
+                new EquipmentService(equipmentRepository, transactionLogRepository);
 
             IRequestService requestService =
-                new RequestService(requestRepository, equipmentRepository);
+                new RequestService(
+                    requestRepository,
+                    equipmentRepository,
+                    new TransactionLogRepository(connectionFactory));
 
             IReportService reportService =
                 new ReportService(
                     requestRepository,
                     equipmentRepository,
                     maintenanceRepository,
-                    categoryRepository);
+                    categoryRepository,
+                    transactionLogRepository,
+                    paymentHistoryRepository);
 
             IFineService fineService =
                 new FineService(
@@ -89,7 +102,8 @@ namespace SanaPass_EBAAMS
                     employeeRepository,
                     reportService,
                     userService,
-                    userRepository));
+                    userRepository,
+                    borrowService));
         }
     }
 }

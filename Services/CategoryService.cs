@@ -19,6 +19,8 @@ namespace SanaPass_EBAAMS.Services
 
         public bool createCategory(Category category)
         {
+            Access.Require(Access.Admin);
+
             if (category == null || string.IsNullOrWhiteSpace(category.cName))
                 return false;
 
@@ -27,6 +29,8 @@ namespace SanaPass_EBAAMS.Services
 
         public bool updateCategory(Category category)
         {
+            Access.Require(Access.Admin);
+
             if (category == null || category.categoryID <= 0)
                 return false;
 
@@ -35,6 +39,8 @@ namespace SanaPass_EBAAMS.Services
 
         public bool removeCategory(int categoryID)
         {
+            Access.Require(Access.Admin);
+
             return _categoryRepository.delete(categoryID);
         }
 

@@ -1,6 +1,7 @@
 ﻿using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
 using System;
+using System.Linq;
 
 namespace SanaPass_EBAAMS.Services
 {
@@ -21,209 +22,175 @@ namespace SanaPass_EBAAMS.Services
         {
             _requestRepository = requestRepository
                 ?? throw new ArgumentNullException(nameof(requestRepository));
-
             _equipmentRepository = equipmentRepository
                 ?? throw new ArgumentNullException(nameof(equipmentRepository));
-
             _transactionLogRepository = transactionLogRepository
                 ?? throw new ArgumentNullException(nameof(transactionLogRepository));
-
             _fineService = fineService
                 ?? throw new ArgumentNullException(nameof(fineService));
-
             _maintenanceRepository = maintenanceRepository
                 ?? throw new ArgumentNullException(nameof(maintenanceRepository));
         }
 
-        public bool submitBorrowRequest(
-            int userID,
-            int equipmentID,
-            string rLocation,
-            string rDesc)
-        {
-            if (userID <= 0 ||
-                equipmentID <= 0 ||
-                string.IsNullOrWhiteSpace(rLocation))
-            {
-                return false;
-            }
-
-            var equipment = _equipmentRepository.getById(equipmentID);
-
-            if (equipment == null ||
-                !string.Equals(
-                    equipment.eStatus,
-                    "Available",
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            var request = new Request
-            {
-                rDate = DateTime.Now,
-                userID = userID,
-                equipmentID = equipmentID,
-                rLocation = rLocation.Trim(),
-                rDesc = rDesc,
-                rStatus = "Pending Approval"
-            };
-
-            return _requestRepository.add(request);
-        }
-
         public bool approveRequest(int requestID, int handledBy)
         {
-            if (requestID <= 0 || handledBy <= 0)
+            Access.Require(Access.Admin, Access.Staff);
+
+            using (var scope = BorrowRules.Transaction())
             {
-                return false;
+                var request = Find(requestID, handledBy, "Pending Approval", "Pending");
+
+                if (request == null ||
+                    !IsAvailable(_equipmentRepository.getById(request.equipmentID)) ||
+                    !_requestRepository.updateStatus(requestID, "Pending Release") ||
+                    !Log(requestID, handledBy, "REQUEST_APPROVED"))
+                {
+                    return false;
+                }
+
+                scope.Complete();
+                return true;
             }
+        }
 
-            var request = _requestRepository.getById(requestID);
+        public bool rejectRequest(int requestID, int handledBy, string reason = null)
+        {
+            Access.Require(Access.Admin, Access.Staff);
 
-            if (request == null ||
-                request.rStatus != "Pending Approval")
+            using (var scope = BorrowRules.Transaction())
             {
-                return false;
+                var request = Find(requestID, handledBy, "Pending Approval", "Pending");
+
+                if (request == null)
+                {
+                    return false;
+                }
+
+                request.rStatus = "Rejected";
+
+                // The reason is kept with the purpose so the borrower can read it.
+                if (!string.IsNullOrWhiteSpace(reason))
+                {
+                    request.rDesc = $"{request.rDesc} (Rejected: {reason.Trim()})".Trim();
+                }
+
+                if (!_requestRepository.update(request) ||
+                    !Log(requestID, handledBy, "REQUEST_REJECTED"))
+                {
+                    return false;
+                }
+
+                scope.Complete();
+                return true;
             }
-
-            if (!_requestRepository.updateStatus(
-                requestID,
-                "Pending Release"))
-            {
-                return false;
-            }
-
-            return _transactionLogRepository.add(new TransactionLog
-            {
-                tlDate = DateTime.Now,
-                requestID = requestID,
-                handledBy = handledBy,
-                tlType = "REQUEST_APPROVED"
-            });
         }
 
         public bool releaseEquipment(int requestID, int handledBy)
         {
-            if (requestID <= 0 || handledBy <= 0)
+            Access.Require(Access.Staff);
+
+            using (var scope = BorrowRules.Transaction())
             {
-                return false;
+                var request = Find(requestID, handledBy, "Pending Release");
+
+                if (request == null)
+                {
+                    return false;
+                }
+
+                var equipment = _equipmentRepository.getById(request.equipmentID);
+
+                if (!IsAvailable(equipment) ||
+                    !_equipmentRepository.updateStatus(equipment.equipmentID, "Issued") ||
+                    !_requestRepository.updateStatus(requestID, "Pending Return") ||
+                    !Log(requestID, handledBy, "EQUIPMENT_ISSUED"))
+                {
+                    return false;
+                }
+
+                scope.Complete();
+                return true;
             }
-
-            var request = _requestRepository.getById(requestID);
-
-            if (request == null ||
-                request.rStatus != "Pending Release")
-            {
-                return false;
-            }
-
-            var equipment = _equipmentRepository.getById(request.equipmentID);
-
-            if (equipment == null ||
-                !string.Equals(
-                    equipment.eStatus,
-                    "Available",
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            if (!_equipmentRepository.updateStatus(
-                equipment.equipmentID,
-                "Issued"))
-            {
-                return false;
-            }
-
-            if (!_requestRepository.updateStatus(
-                requestID,
-                "Pending Return"))
-            {
-                return false;
-            }
-
-            return _transactionLogRepository.add(new TransactionLog
-            {
-                tlDate = DateTime.Now,
-                requestID = requestID,
-                handledBy = handledBy,
-                tlType = "EQUIPMENT_ISSUED"
-            });
         }
 
-        public bool processReturn(
-            int requestID,
-            int handledBy,
-            string eCondition,
-            DateTime returnDate)
+        public bool processReturn(int requestID, int handledBy, string eCondition, DateTime returnDate)
         {
-            if (requestID <= 0 || handledBy <= 0)
+            Access.Require(Access.Staff);
+
+            using (var scope = BorrowRules.Transaction())
             {
-                return false;
-            }
+                // Items already out under the old flow have status "Issued".
+                var request = Find(requestID, handledBy, "Pending Return", "Issued");
+                var equipment = request == null ? null : _equipmentRepository.getById(request.equipmentID);
 
-            var request = _requestRepository.getById(requestID);
+                if (equipment == null)
+                {
+                    return false;
+                }
 
-            if (request == null ||
-                request.rStatus != "Pending Return")
-            {
-                return false;
-            }
+                bool damaged = string.Equals(eCondition, "Damaged", StringComparison.OrdinalIgnoreCase);
 
-            var equipment = _equipmentRepository.getById(request.equipmentID);
+                _fineService.assessReturnFine(requestID, returnDate, damaged, handledBy);
 
-            if (equipment == null)
-            {
-                return false;
-            }
+                equipment.eStatus = damaged ? "Under Maintenance" : "Available";
+                equipment.eCondition = damaged ? "Damaged" : equipment.eCondition;
 
-            _fineService.calculateOverdueFine(
-                requestID,
-                returnDate,
-                50.0);
+                if (!_equipmentRepository.update(equipment))
+                {
+                    return false;
+                }
 
-            bool damaged = string.Equals(
-                eCondition,
-                "Damaged",
-                StringComparison.OrdinalIgnoreCase);
-
-            string equipmentStatus = damaged
-                ? "Under Maintenance"
-                : "Available";
-
-            if (!_equipmentRepository.updateStatus(
-                equipment.equipmentID,
-                equipmentStatus))
-            {
-                return false;
-            }
-
-            if (damaged &&
-                !_maintenanceRepository.add(new Maintenance
+                if (damaged && !_maintenanceRepository.add(new Maintenance
                 {
                     mDate = DateTime.Now,
                     equipmentID = equipment.equipmentID,
                     mStatus = "Under Maintenance",
                     mDesc = $"Item returned damaged from Request #{requestID}."
                 }))
+                {
+                    return false;
+                }
+
+                if (!_requestRepository.updateStatus(requestID, "Returned") ||
+                    !Log(requestID, handledBy, "EQUIPMENT_RETURNED"))
+                {
+                    return false;
+                }
+
+                scope.Complete();
+                return true;
+            }
+        }
+
+        private Request Find(int requestID, int handledBy, params string[] statuses)
+        {
+            if (requestID <= 0 || handledBy <= 0)
             {
-                return false;
+                return null;
             }
 
-            if (!_requestRepository.updateStatus(
-                requestID,
-                "Returned"))
-            {
-                return false;
-            }
+            var request = _requestRepository.getById(requestID);
 
+            return request != null &&
+                statuses.Contains(request.rStatus, StringComparer.OrdinalIgnoreCase)
+                    ? request
+                    : null;
+        }
+
+        private static bool IsAvailable(Equipment equipment)
+        {
+            return equipment != null &&
+                string.Equals(equipment.eStatus, "Available", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool Log(int requestID, int handledBy, string type)
+        {
             return _transactionLogRepository.add(new TransactionLog
             {
                 tlDate = DateTime.Now,
                 requestID = requestID,
                 handledBy = handledBy,
-                tlType = "EQUIPMENT_RETURNED"
+                tlType = type
             });
         }
     }

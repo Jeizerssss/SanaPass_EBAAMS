@@ -1,4 +1,6 @@
-﻿using SanaPass_EBAAMS.Interfaces;
+﻿using System.Linq;
+using SanaPass_EBAAMS.Helpers;
+using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
 using System;
 using System.Windows.Forms;
@@ -26,6 +28,13 @@ namespace SanaPass_EBAAMS.Forms
             _userService = userService
                 ?? throw new ArgumentNullException(nameof(userService));
 
+            Theme.Dialog(this, "USER DETAILS",
+                new (string, Control)[]
+                {
+                    ("Name", txtName), ("ID", txtUserID), ("Username", txtUsername), ("Email", txtUserEmail),
+                    ("Contact No.", txtUserContactNo), ("Status", txtUserStatus), ("Role", txtUserRole)
+                },
+                btnEditProfile, btnChangePassword);
             LoadUserDetails();
         }
 
@@ -33,14 +42,13 @@ namespace SanaPass_EBAAMS.Forms
         {
             txtName.Text = string.Join(
                 " ",
-                _currentUser.uFName,
-                _currentUser.uMName,
-                _currentUser.uLName).Trim();
+                new[] { _currentUser.uFName, _currentUser.uMName, _currentUser.uLName }
+                    .Where(part => !string.IsNullOrWhiteSpace(part)));
 
             txtUserID.Text = _currentUser.userID.ToString();
             txtUsername.Text = _currentUser.username;
-            txtUserEmail.Text = _currentUser.uEmail;
-            txtUserContactNo.Text = _currentUser.uContactNumber;
+            txtUserEmail.Text = _currentUser.EmailDisplay;
+            txtUserContactNo.Text = _currentUser.ContactDisplay;
             txtUserRole.Text = _currentUser.uRole;
             txtUserStatus.Text = _currentUser.uStatus;
         }

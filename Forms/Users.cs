@@ -1,4 +1,5 @@
-﻿using System;
+﻿using SanaPass_EBAAMS.Helpers;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -40,7 +41,38 @@ namespace SanaPass_EBAAMS.Forms
             txtBoxUsersSearch.TextChanged += txtBoxUsersSearch_TextChanged;
             cmbUsersFilter.SelectedIndexChanged += txtBoxUsersSearch_TextChanged;
 
+            var btnManageUser = new Button { Text = "Edit / Approve" };
+            btnManageUser.Click += btnManageUser_Click;
+
+            Theme.ListPage(this, "USERS",
+                new Control[] { txtBoxUsersSearch, cmbUsersFilter, btnARefreshUsers },
+                dgvUsers,
+                new Control[] { label1, lblATotalUsers },
+                new[] { btnManageUser, btnAddUser, btnUsersDetails });
+            Theme.Button(btnManageUser, false);
+            Theme.Placeholder(txtBoxUsersSearch, "Enter search");
+
             LoadUsers();
+        }
+
+        private void btnManageUser_Click(object sender, EventArgs e)
+        {
+            User user = dgvUsers.CurrentRow?.DataBoundItem as User;
+
+            if (user == null)
+            {
+                MessageBox.Show("Select a user first.", "No Selection",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (var dialog = new ManageUserForm(user, _userRepository))
+            {
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    LoadUsers();
+                }
+            }
         }
 
         private void SetupUsersGrid()
@@ -87,7 +119,7 @@ namespace SanaPass_EBAAMS.Forms
             dgvUsers.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "uEmail",
-                DataPropertyName = "uEmail",
+                DataPropertyName = "EmailDisplay",
                 HeaderText = "Email",
                 Width = 180,
                 ReadOnly = true
@@ -96,7 +128,7 @@ namespace SanaPass_EBAAMS.Forms
             dgvUsers.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "uContactNumber",
-                DataPropertyName = "uContactNumber",
+                DataPropertyName = "ContactDisplay",
                 HeaderText = "Contact",
                 Width = 110,
                 ReadOnly = true
@@ -108,6 +140,15 @@ namespace SanaPass_EBAAMS.Forms
                 DataPropertyName = "uRole",
                 HeaderText = "Role",
                 Width = 100,
+                ReadOnly = true
+            });
+
+            dgvUsers.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "uStatus",
+                DataPropertyName = "uStatus",
+                HeaderText = "Status",
+                Width = 90,
                 ReadOnly = true
             });
         }
@@ -130,7 +171,7 @@ namespace SanaPass_EBAAMS.Forms
             MessageBox.Show(
                 $"User ID: {user.userID}\nUsername: {user.username}\n" +
                 $"Name: {user.uFName} {user.uLName}\n" +
-                $"Email: {user.uEmail}\nContact: {user.uContactNumber}\n" +
+                $"Email: {user.EmailDisplay}\nContact: {user.ContactDisplay}\n" +
                 $"Role: {user.uRole}",
                 "User Details",
                 MessageBoxButtons.OK,

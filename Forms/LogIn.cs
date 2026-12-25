@@ -17,11 +17,16 @@ namespace SanaPass_EBAAMS
         private readonly IReportService _reportService;
         private readonly IUserService _userService;
         private readonly IUserRepository _userRepository;
+        private readonly IBorrowService _borrowService;
 
         // Default constructor for WinForms designer support
         public LogIn()
         {
             InitializeComponent();
+            lblSubtitle.AutoSize = true;
+            lblSubtitle.Top = lblTitle.Bottom + 2;
+            lblSubtitle.Left = lblTitle.Left + (lblTitle.Width - lblSubtitle.PreferredWidth) / 2;
+            AcceptButton = btnLogin;
         }
 
         // Dependency injection constructor
@@ -32,7 +37,8 @@ namespace SanaPass_EBAAMS
             IEmployeeRepository employeeRepository,
             IReportService reportService,
             IUserService userService,
-            IUserRepository userRepository)
+            IUserRepository userRepository,
+            IBorrowService borrowService)
             : this()
         {
             _authService =
@@ -62,6 +68,10 @@ namespace SanaPass_EBAAMS
             _userRepository =
                 userRepository
                 ?? throw new ArgumentNullException(nameof(userRepository));
+
+            _borrowService =
+                borrowService
+                ?? throw new ArgumentNullException(nameof(borrowService));
         }
 
         private void LogIn_Load(object sender, EventArgs e)
@@ -104,13 +114,11 @@ namespace SanaPass_EBAAMS
                 return;
             }
 
-            if (loggedInUser.uStatus.Equals(
-                "Pending",
-                StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(loggedInUser.uStatus, "Active", StringComparison.OrdinalIgnoreCase))
             {
                 MessageBox.Show(
-                    "Your account is pending approval. Please wait for an administrator to approve your account.",
-                    "Account Pending",
+                    "Your account is not active. Please wait for an administrator to approve your account.",
+                    "Account Not Active",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
 
@@ -133,6 +141,7 @@ namespace SanaPass_EBAAMS
 
                 if (employeeRole.Equals("Admin", StringComparison.OrdinalIgnoreCase))
                 {
+                    Access.SignIn(Access.Admin, employee.employeeID);
                     ASUI dashboard =
                         new ASUI(
                             _equipmentService,
@@ -140,9 +149,12 @@ namespace SanaPass_EBAAMS
                             _reportService,
                             _userService,
                             _userRepository,
-                            loggedInUser);
+                            loggedInUser,
+                            _borrowService,
+                            employee.employeeID);
                     dashboard.FormClosed += delegate
                     {
+                        Access.SignOut();
                         txtUsername.Clear();
                         txtPassword.Clear();
                         this.Show();
@@ -151,15 +163,20 @@ namespace SanaPass_EBAAMS
                 }
                 else if (employeeRole.Equals("Staff", StringComparison.OrdinalIgnoreCase))
                 {
+                    Access.SignIn(Access.Staff, employee.employeeID);
                     SSUI staffDashboard =
                     new SSUI(
                         _equipmentService,
                         _requestService,
                         _userService,
-                        loggedInUser);
+                        loggedInUser,
+                        _borrowService,
+                        _reportService,
+                        employee.employeeID);
 
                     staffDashboard.FormClosed += delegate
                     {
+                        Access.SignOut();
                         txtUsername.Clear();
                         txtPassword.Clear();
                         this.Show();
@@ -182,6 +199,8 @@ namespace SanaPass_EBAAMS
                 return;
             }
 
+            Access.SignIn(Access.Borrower);
+
             BSUI userDashboard =
             new BSUI(
                 loggedInUser,
@@ -191,6 +210,7 @@ namespace SanaPass_EBAAMS
 
                     userDashboard.FormClosed += delegate
                     {
+                        Access.SignOut();
                         txtUsername.Clear();
                         txtPassword.Clear();
                         this.Show();

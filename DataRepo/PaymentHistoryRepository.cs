@@ -21,7 +21,7 @@ namespace SanaPass_EBAAMS.DataRepo
                 conn.Open();
 
                 const string query = @"
-                    SELECT paymentHistoriesID, pDate, userID, pHType,
+                    SELECT paymentHistoriesID, pHDate, userID, fineID, pHType,
                            accountBalance, amountReceived, remainingBalance
                     FROM PaymentHistories
                     WHERE paymentHistoriesID = @paymentHistoriesID";
@@ -52,11 +52,11 @@ namespace SanaPass_EBAAMS.DataRepo
                 conn.Open();
 
                 const string query = @"
-                    SELECT paymentHistoriesID, pDate, userID, pHType,
+                    SELECT paymentHistoriesID, pHDate, userID, fineID, pHType,
                            accountBalance, amountReceived, remainingBalance
                     FROM PaymentHistories
                     WHERE userID = @userID
-                    ORDER BY pDate DESC";
+                    ORDER BY pHDate DESC";
 
                 using (var cmd = new MySqlCommand(query, conn))
                 {
@@ -84,10 +84,10 @@ namespace SanaPass_EBAAMS.DataRepo
                 conn.Open();
 
                 const string query = @"
-                    SELECT paymentHistoriesID, pDate, userID, pHType,
+                    SELECT paymentHistoriesID, pHDate, userID, fineID, pHType,
                            accountBalance, amountReceived, remainingBalance
                     FROM PaymentHistories
-                    ORDER BY pDate DESC";
+                    ORDER BY pHDate DESC";
 
                 using (var cmd = new MySqlCommand(query, conn))
                 using (var reader = cmd.ExecuteReader())
@@ -115,16 +115,18 @@ namespace SanaPass_EBAAMS.DataRepo
 
                 const string query = @"
                     INSERT INTO PaymentHistories
-                        (pDate, userID, pHType, accountBalance,
+                        (pHDate, userID, fineID, pHType, accountBalance,
                          amountReceived, remainingBalance)
                     VALUES
-                        (@pDate, @userID, @pHType, @accountBalance,
+                        (@pDate, @userID, @fineID, @pHType, @accountBalance,
                          @amountReceived, @remainingBalance)";
 
                 using (var cmd = new MySqlCommand(query, conn))
                 {
                     cmd.Parameters.AddWithValue("@pDate", paymentHistory.pDate);
                     cmd.Parameters.AddWithValue("@userID", paymentHistory.userID);
+                    cmd.Parameters.AddWithValue("@fineID",
+                        (object)paymentHistory.fineID ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("@pHType",
                         paymentHistory.pHType ?? (object)DBNull.Value);
                     cmd.Parameters.AddWithValue("@accountBalance",
@@ -144,8 +146,9 @@ namespace SanaPass_EBAAMS.DataRepo
             return new PaymentHistory
             {
                 paymentHistoriesID = Convert.ToInt32(reader["paymentHistoriesID"]),
-                pDate = Convert.ToDateTime(reader["pDate"]),
+                pDate = Convert.ToDateTime(reader["pHDate"]),
                 userID = Convert.ToInt32(reader["userID"]),
+                fineID = reader["fineID"] == DBNull.Value ? (int?)null : Convert.ToInt32(reader["fineID"]),
                 pHType = reader["pHType"].ToString(),
                 accountBalance = Convert.ToDouble(reader["accountBalance"]),
                 amountReceived = Convert.ToDouble(reader["amountReceived"]),
