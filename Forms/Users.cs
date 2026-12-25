@@ -35,9 +35,6 @@ namespace SanaPass_EBAAMS.Forms
 
             SetupUsersGrid();
 
-            btnUsersDetails.Click += btnUsersDetails_Click;
-            btnAddUser.Click += btnAddUser_Click;
-            btnARefreshUsers.Click += btnARefreshUsers_Click;
             txtBoxUsersSearch.TextChanged += txtBoxUsersSearch_TextChanged;
             cmbUsersFilter.SelectedIndexChanged += txtBoxUsersSearch_TextChanged;
 

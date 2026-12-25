@@ -28,9 +28,6 @@ namespace SanaPass_EBAAMS.Forms
         {
             InitializeComponent();
             SetupMaintenanceGrid();
-            btnAddMaintenance.Click += btnAddMaintenance_Click;
-            btnMaintenanceDetails.Click += btnMaintenanceDetails_Click;
-            btnARefreshMaintenance.Click += btnARefreshEquipment_Click;
             txtBoxAMaintenanceSearch.TextChanged += txtBoxAMaintenanceSearch_TextChanged;
             cmbAMaintenanceFilter.SelectedIndexChanged += txtBoxAMaintenanceSearch_TextChanged;
             cmbAMaintenanceFilter.Items.AddRange(new object[] { "All Status", "Under Maintenance", "In Progress", "Completed" });

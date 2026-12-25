@@ -51,7 +51,6 @@ namespace SanaPass_EBAAMS.Forms
                 new[] { btnAApproveAll, _btnRelease, btnAReturnAll, _btnReject, btnARequestDetails });
             Theme.Button(btnAApproveAll, false);
             Theme.Placeholder(txtBoxARequestSearch, "Enter search");
-            txtBoxARequestSearch.TextChanged += textBox1_TextChanged;
             dgvARequests.SelectionChanged += (sender, e) => UpdateActions();
             dgvARequests.DataBindingComplete += (sender, e) => UpdateActions();
         }
