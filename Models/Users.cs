@@ -27,6 +27,22 @@ namespace SanaPass_EBAAMS.Models
             string.Equals(uEmail.Trim(), "N/A", StringComparison.OrdinalIgnoreCase);
         public string uStatus { get; set; }
 
+        // "Admin", "Staff" or "Borrower" for screens; set after loading.
+        public string RoleDisplay { get; set; }
+
+        // uRole only says "Employee", so the position decides which kind.
+        public string RoleName(string position)
+        {
+            if (!string.Equals(uRole, "Employee", StringComparison.OrdinalIgnoreCase))
+            {
+                return uRole;
+            }
+
+            return string.Equals(position, "Admin", StringComparison.OrdinalIgnoreCase)
+                ? "Admin"
+                : "Staff";
+        }
+
         public string ContactDisplay => HasNoContact ? "Did not provide" : uContactNumber;
 
         public bool HasNoContact =>

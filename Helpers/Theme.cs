@@ -67,6 +67,7 @@ namespace SanaPass_EBAAMS.Helpers
             grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             grid.EnableHeadersVisualStyles = false;
             grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
             grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
             grid.ColumnHeadersHeight = 38;
             grid.ColumnHeadersDefaultCellStyle.BackColor = Surface;
@@ -285,6 +286,61 @@ namespace SanaPass_EBAAMS.Helpers
             return Bar(DockStyle.Top, 76, left, right);
         }
 
+        public static string DayName(DateTime day)
+        {
+            if (day.Date == DateTime.Today) return "Today";
+            if (day.Date == DateTime.Today.AddDays(-1)) return "Yesterday";
+            return day.ToString("dddd, MMMM d, yyyy");
+        }
+
+        // Draws rows that name a day as one wide band. "heading" returns null for ordinary rows.
+        public static void DayBands(DataGridView grid, Func<object, string> heading)
+        {
+            grid.CellPainting += (sender, e) =>
+            {
+                if (e.RowIndex < 0 || heading(grid.Rows[e.RowIndex].DataBoundItem) == null) return;
+                e.Paint(e.CellBounds, DataGridViewPaintParts.Background |
+                    DataGridViewPaintParts.SelectionBackground);
+                e.Handled = true;
+            };
+            grid.RowPostPaint += (sender, e) =>
+            {
+                string text = heading(grid.Rows[e.RowIndex].DataBoundItem);
+                if (text == null) return;
+                var area = new Rectangle(e.RowBounds.X + 10, e.RowBounds.Y,
+                    e.RowBounds.Width - 10, e.RowBounds.Height);
+                TextRenderer.DrawText(e.Graphics, text, Bold, area, Maroon,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            };
+            grid.DataBindingComplete += (sender, e) =>
+            {
+                foreach (DataGridViewRow row in grid.Rows)
+                {
+                    if (heading(row.DataBoundItem) == null) continue;
+                    row.DefaultCellStyle.BackColor = GoldTint;
+                    row.DefaultCellStyle.SelectionBackColor = GoldTint;
+                }
+            };
+        }
+
+        // Keeps a screen's content away from the window edges and the sidebar.
+        public static void Breathe(Control page)
+        {
+            page.Padding = new Padding(24, 12, 24, 16);
+            PadCells(page);
+        }
+
+        private static void PadCells(Control root)
+        {
+            if (root is DataGridView grid)
+            {
+                grid.DefaultCellStyle.Padding = new Padding(10, 0, 0, 0);
+                grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(10, 0, 0, 0);
+            }
+
+            foreach (Control child in root.Controls) PadCells(child);
+        }
+
         // Sidebar on the left, the current view filling the rest of a resizable window.
         public static void Shell(
             Form form,
@@ -431,7 +487,7 @@ namespace SanaPass_EBAAMS.Helpers
             };
         }
 
-        private static Color StatusColor(string status)
+        internal static Color StatusColor(string status)
         {
             switch (status)
             {
@@ -457,7 +513,7 @@ namespace SanaPass_EBAAMS.Helpers
             }
         }
 
-        private static readonly Color ActiveItem = Color.FromArgb(153, 26, 26);
+        internal static readonly Color ActiveItem = Color.FromArgb(153, 26, 26);
         private static readonly Color IdleText = Color.FromArgb(236, 214, 214);
 
         public static void Sidebar(Panel sidebar, Label systemName, params Button[] buttons)
@@ -487,6 +543,20 @@ namespace SanaPass_EBAAMS.Helpers
                         e.Graphics.FillRectangle(gold, 0, 0, 4, item.Height);
                     }
                 };
+            }
+        }
+
+        private static readonly Font Icons = new Font("Segoe MDL2 Assets", 12F);
+
+        // An icon before each menu label, so pages can be found at a glance.
+        public static void SidebarIcons(params (Button Button, string Glyph)[] items)
+        {
+            foreach (var (button, glyph) in items)
+            {
+                button.Padding = new Padding(44, 0, 0, 0);
+                button.Paint += (sender, e) => TextRenderer.DrawText(e.Graphics, glyph, Icons,
+                    new Rectangle(14, 0, 28, ((Button)sender).Height), ((Button)sender).ForeColor,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
             }
         }
 

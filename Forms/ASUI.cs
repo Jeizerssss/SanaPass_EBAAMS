@@ -41,13 +41,17 @@ namespace SanaPass_EBAAMS
             _employeeID = employeeID;
 
             btnEquipments.Text = "Equipment";
-            btnDashboard.Text = "Dashboard";
+            btnDashboard.Text = "Home";
             Theme.Shell(this, pnlSideBar, panelContainer, pictureBoxUMLOGO, lblSystem,
                 new[] { btnDashboard, btnRequests, btnEquipments, btnUsers, btnPaymentHistories, btnTransactionLogs },
                 new[] { btnProfile, btnLogOut });
             Theme.Sidebar(pnlSideBar, lblSystem, btnDashboard, btnRequests, btnEquipments, btnUsers,
                 btnPaymentHistories, btnTransactionLogs, btnProfile, btnLogOut);
             BackColor = Theme.Cream;
+            Theme.SidebarIcons(
+                (btnDashboard, "\uE80F"), (btnRequests, "\uE8FD"), (btnEquipments, "\uE7F8"),
+                (btnUsers, "\uE716"), (btnPaymentHistories, "\uE8C7"), (btnTransactionLogs, "\uE81C"),
+                (btnProfile, "\uE77B"), (btnLogOut, "\uF3B1"));
 
             _equipmentService =
                 equipmentService
@@ -89,8 +93,7 @@ namespace SanaPass_EBAAMS
             {
                 try
                 {
-                    ADashboard dashboardControl = new ADashboard(_reportService, true);
-                    SwitchUserControl(dashboardControl);
+                    ShowHome();
                     HighlightButton(btnDashboard);
                 }
                 catch (Exception ex)
@@ -110,8 +113,28 @@ namespace SanaPass_EBAAMS
             panelContainer.Controls.Clear();
             userControl.Dock = DockStyle.Fill;
             Theme.Minimal(userControl);
+            Theme.Breathe(userControl);
             panelContainer.Controls.Add(userControl);
             userControl.BringToFront();
+        }
+
+        private void ShowHome()
+        {
+            var home = new AdminHome(_currentUser.uFName, _reportService);
+            // Deferred so the home page is not removed while it is still handling the click.
+            home.RequestsRequested += status => BeginInvoke((Action)(() => ShowRequests(status)));
+            home.AccountsRequested += () => BeginInvoke((Action)(() => btnUsers_Click(this, EventArgs.Empty)));
+            home.EquipmentRequested += () => BeginInvoke((Action)(() => btnEquipments_Click(this, EventArgs.Empty)));
+            home.PaymentsRequested += () => BeginInvoke((Action)(() => btnPaymentHistories_Click(this, EventArgs.Empty)));
+            SwitchUserControl(home);
+        }
+
+        private void ShowRequests(string status)
+        {
+            HighlightButton(btnRequests);
+            var requests = new BorrowRequests(_requestService, _borrowService, _employeeID, true);
+            SwitchUserControl(requests);
+            requests.ShowStatus(status);
         }
 
         private void HighlightButton(Button activeButton)
@@ -129,8 +152,7 @@ namespace SanaPass_EBAAMS
         private void btnDashboard_Click(object sender, EventArgs e)
         {
             HighlightButton(btnDashboard);
-            ADashboard dashboardControl = new ADashboard(_reportService, true);
-            SwitchUserControl(dashboardControl);
+            ShowHome();
         }
 
         private void btnRequests_Click(object sender, EventArgs e)

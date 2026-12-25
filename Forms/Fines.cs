@@ -19,6 +19,7 @@ namespace SanaPass_EBAAMS.Forms
         private readonly int? _borrowerID;
         private List<Fine> _fines = new List<Fine>();
         private Dictionary<int, double> _balances = new Dictionary<int, double>();
+        private Dictionary<int, string> _borrowers = new Dictionary<int, string>();
 
         public Fines()
             : this(0, null)
@@ -107,6 +108,20 @@ namespace SanaPass_EBAAMS.Forms
 
             dgvAFines.Columns.Add(new DataGridViewTextBoxColumn()
             { Name = "requestID", DataPropertyName = "requestID", HeaderText = "Request ID", Width = 100, ReadOnly = true });
+
+            // A borrower looking at their own fines does not need their name on every row.
+            dgvAFines.Columns.Add(new DataGridViewTextBoxColumn()
+            { Name = "borrower", HeaderText = "Borrower", Width = 160, ReadOnly = true, Visible = !_borrowerID.HasValue });
+
+            dgvAFines.CellFormatting += (sender, e) =>
+            {
+                if (e.RowIndex >= 0 && dgvAFines.Columns[e.ColumnIndex].Name == "borrower" &&
+                    dgvAFines.Rows[e.RowIndex].DataBoundItem is Fine row)
+                {
+                    e.Value = BorrowerName(row);
+                    e.FormattingApplied = true;
+                }
+            };
 
             dgvAFines.Columns.Add(new DataGridViewTextBoxColumn()
             { Name = "amount", DataPropertyName = "amount", HeaderText = "Amount", Width = 110, ReadOnly = true, DefaultCellStyle = { Format = "C2" } });
@@ -232,6 +247,11 @@ namespace SanaPass_EBAAMS.Forms
                     _fines = _fines.Where(fine => requestIDs.Contains(fine.requestID)).ToList();
                 }
 
+                var names = new UserRepository(new MySqlConnectionFactory()).getAll()
+                    .ToDictionary(user => user.userID, user => $"{user.uFName} {user.uLName}");
+                _borrowers = _requestRepository.getAll()
+                    .ToDictionary(request => request.requestID,
+                        request => names.TryGetValue(request.userID, out string name) ? name : string.Empty);
                 _balances = _fines.ToDictionary(fine => fine.fineID, fine => _fineService.getBalance(fine));
                 lblALastChecked.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
                 ApplyFilters();
@@ -243,6 +263,11 @@ namespace SanaPass_EBAAMS.Forms
             }
         }
 
+        private string BorrowerName(Fine fine)
+        {
+            return _borrowers.TryGetValue(fine.requestID, out string name) ? name : string.Empty;
+        }
+
         private void ApplyFilters()
         {
             if (dgvAFines == null) return;
@@ -252,7 +277,8 @@ namespace SanaPass_EBAAMS.Forms
 
             dgvAFines.DataSource = _fines.Where(fine =>
                 (string.IsNullOrEmpty(search) || fine.fineID.ToString().Contains(search) ||
-                 fine.requestID.ToString().Contains(search) || fine.amount.ToString().Contains(search)) &&
+                 fine.requestID.ToString().Contains(search) ||
+                 BorrowerName(fine).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 || fine.amount.ToString().Contains(search)) &&
                 (string.IsNullOrEmpty(status) || status == "All" || fine.fineStatus == status))
                 .ToList();
         }
@@ -277,7 +303,7 @@ namespace SanaPass_EBAAMS.Forms
             }
 
             MessageBox.Show(
-                $"Fine #{fine.fineID}\nRequest: {fine.requestID}\nAmount: {fine.amount:C2}\n" +
+                $"Fine #{fine.fineID}\nBorrower: {BorrowerName(fine)}\nRequest: {fine.requestID}\nAmount: {fine.amount:C2}\n" +
                 $"Balance: {_fineService.getBalance(fine):C2}\n" +
                 $"Issued: {fine.fDate:g}\nStatus: {fine.fineStatus}",
                 "Fine Details", MessageBoxButtons.OK, MessageBoxIcon.Information);

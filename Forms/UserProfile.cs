@@ -1,4 +1,5 @@
-﻿using System.Linq;
+﻿using SanaPass_EBAAMS.DataRepo;
+using System.Linq;
 using SanaPass_EBAAMS.Helpers;
 using SanaPass_EBAAMS.Interfaces;
 using SanaPass_EBAAMS.Models;
@@ -49,7 +50,9 @@ namespace SanaPass_EBAAMS.Forms
             txtUsername.Text = _currentUser.username;
             txtUserEmail.Text = _currentUser.EmailDisplay;
             txtUserContactNo.Text = _currentUser.ContactDisplay;
-            txtUserRole.Text = _currentUser.uRole;
+            txtUserRole.Text = _currentUser.RoleName(
+                new EmployeeRepository(new MySqlConnectionFactory())
+                    .getByUserId(_currentUser.userID)?.ePosition);
             txtUserStatus.Text = _currentUser.uStatus;
         }
 

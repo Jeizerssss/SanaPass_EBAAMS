@@ -1,4 +1,5 @@
-﻿using SanaPass_EBAAMS.Helpers;
+﻿using System.Drawing;
+using SanaPass_EBAAMS.Helpers;
 using SanaPass_EBAAMS.DataRepo;
 using SanaPass_EBAAMS.Models;
 using System;
@@ -17,6 +18,9 @@ namespace SanaPass_EBAAMS.Forms
 
         private List<TransactionLog> _logs =
             new List<TransactionLog>();
+
+        private readonly Dictionary<int, string> _employeeAccounts = new Dictionary<int, string>();
+        private readonly Dictionary<int, string> _requestAccounts = new Dictionary<int, string>();
 
         public TransactionLogs()
         {
@@ -62,8 +66,8 @@ namespace SanaPass_EBAAMS.Forms
             dgvTransactionLogs.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "tlDate", DataPropertyName = "tlDate",
-                HeaderText = "Date", Width = 160, ReadOnly = true,
-                DefaultCellStyle = { Format = "yyyy-MM-dd HH:mm" }
+                HeaderText = "Time", Width = 160, ReadOnly = true,
+                DefaultCellStyle = { Format = "h:mm tt" }
             });
             dgvTransactionLogs.Columns.Add(new DataGridViewTextBoxColumn
             {
@@ -78,7 +82,7 @@ namespace SanaPass_EBAAMS.Forms
             dgvTransactionLogs.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "handledBy", DataPropertyName = "handledBy",
-                HeaderText = "Handled By", Width = 110, ReadOnly = true
+                HeaderText = "Handled By", Width = 200, FillWeight = 170, ReadOnly = true
             });
             dgvTransactionLogs.Columns.Add(new DataGridViewTextBoxColumn
             {
@@ -89,12 +93,35 @@ namespace SanaPass_EBAAMS.Forms
             // An ID of zero means the entry has none, so leave the cell empty.
             dgvTransactionLogs.CellFormatting += (sender, e) =>
             {
-                if (e.Value is int id && id == 0)
+                if (e.RowIndex >= 0 && dgvTransactionLogs.Rows[e.RowIndex].DataBoundItem is DayHeading)
+                {
+                    e.Value = string.Empty;
+                    e.FormattingApplied = true;
+                }
+                else if (e.RowIndex >= 0 && dgvTransactionLogs.Columns[e.ColumnIndex].Name == "handledBy" &&
+                    dgvTransactionLogs.Rows[e.RowIndex].DataBoundItem is TransactionLog row)
+                {
+                    e.Value = Account(row);
+                    e.FormattingApplied = true;
+                }
+                else if (e.Value is int id && id == 0)
                 {
                     e.Value = string.Empty;
                     e.FormattingApplied = true;
                 }
             };
+
+            Theme.DayBands(dgvTransactionLogs, item => (item as DayHeading)?.tlType);
+
+            // Numbers need little room; the transaction name needs the most.
+            foreach (var (column, weight) in new[]
+            {
+                ("transactionLogID", 55), ("tlDate", 75), ("requestID", 75),
+                ("equipmentID", 100), ("handledBy", 175), ("tlType", 220)
+            })
+            {
+                dgvTransactionLogs.Columns[column].FillWeight = weight;
+            }
 
             dgvTransactionLogs.ReadOnly = true;
             dgvTransactionLogs.AllowUserToAddRows = false;
@@ -106,6 +133,7 @@ namespace SanaPass_EBAAMS.Forms
         {
             try
             {
+                LoadAccounts();
                 _logs = _repository.getAll().ToList();
                 lblDate.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
                 ApplyFilters();
@@ -117,17 +145,71 @@ namespace SanaPass_EBAAMS.Forms
             }
         }
 
+        private void LoadAccounts()
+        {
+            var factory = new MySqlConnectionFactory();
+            var accounts = new UserRepository(factory).getAll()
+                .ToDictionary(user => user.userID, user => $"{user.uFName} {user.uLName} ({user.username})");
+
+            _employeeAccounts.Clear();
+            foreach (var employee in new EmployeeRepository(factory).getAll())
+            {
+                if (accounts.TryGetValue(employee.userID, out string account))
+                {
+                    _employeeAccounts[employee.employeeID] = account;
+                }
+            }
+
+            _requestAccounts.Clear();
+            foreach (var request in new RequestRepository(factory).getAll())
+            {
+                if (accounts.TryGetValue(request.userID, out string account))
+                {
+                    _requestAccounts[request.requestID] = account;
+                }
+            }
+        }
+
+        // Entries with no employee were made by the borrower who owns the request.
+        private string Account(TransactionLog log)
+        {
+            var source = log.handledBy > 0 ? _employeeAccounts : _requestAccounts;
+            int key = log.handledBy > 0 ? log.handledBy : log.requestID;
+
+            return source.TryGetValue(key, out string account) ? account : string.Empty;
+        }
+
         private void ApplyFilters()
         {
             string search = txtBoxLogSearch.Text.Trim();
             if (search == "Enter search") search = string.Empty;
-            dgvTransactionLogs.DataSource = _logs.Where(log =>
+            var matches = _logs.Where(log =>
                 string.IsNullOrEmpty(search) ||
                 log.transactionLogID.ToString().Contains(search) ||
                 log.requestID.ToString().Contains(search) ||
-                log.handledBy.ToString().Contains(search) ||
+                Account(log).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 ||
                 (log.tlType ?? string.Empty).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)
-                .ToList();
+                .OrderByDescending(log => log.tlDate);
+
+            var rows = new List<TransactionLog>();
+
+            foreach (var day in matches.GroupBy(log => log.tlDate.Date))
+            {
+                int count = day.Count();
+                rows.Add(new DayHeading
+                {
+                    tlDate = day.Key,
+                    tlType = $"{Theme.DayName(day.Key)}   ·   {count} {(count == 1 ? "entry" : "entries")}"
+                });
+                rows.AddRange(day);
+            }
+
+            dgvTransactionLogs.DataSource = rows;
+        }
+
+        // A line in the list that names the day; it is not a log entry.
+        private class DayHeading : TransactionLog
+        {
         }
 
         private void btnARefreshTransactionLogs_Click(object sender, EventArgs e)
@@ -143,7 +225,7 @@ namespace SanaPass_EBAAMS.Forms
         private void btnPaymentDetails_Click(object sender, EventArgs e)
         {
             TransactionLog log = dgvTransactionLogs.CurrentRow?.DataBoundItem as TransactionLog;
-            if (log == null)
+            if (log == null || log is DayHeading)
             {
                 MessageBox.Show("Select a transaction log first.", "No Selection", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
@@ -151,7 +233,7 @@ namespace SanaPass_EBAAMS.Forms
 
             MessageBox.Show(
                 $"Log #{log.transactionLogID}\nTransaction: {log.tlType}\nRequest: {log.requestID}\nEquipment: {log.equipmentID}\n" +
-                $"Handled by: {log.handledBy}\nDate: {log.tlDate:g}",
+                $"Handled by: {Account(log)}\nDate: {log.tlDate:g}",
                 "Transaction Details", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
@@ -167,9 +249,11 @@ namespace SanaPass_EBAAMS.Forms
                 try
                 {
                     var lines = dgvTransactionLogs.Rows.Cast<DataGridViewRow>()
-                        .Where(row => !row.IsNewRow)
+                        .Where(row => !row.IsNewRow && !(row.DataBoundItem is DayHeading))
                         .Select(row => string.Join(",", row.Cells.Cast<DataGridViewCell>()
-                            .Select(cell => "\"" + (Convert.ToString(cell.Value) ?? string.Empty).Replace("\"", "\"\"") + "\"")));
+                            .Select(cell => "\"" + ((cell.Value is DateTime time
+                                ? time.ToString("yyyy-MM-dd HH:mm")
+                                : Convert.ToString(cell.FormattedValue) ?? string.Empty)).Replace("\"", "\"\"") + "\"")));
                     File.WriteAllLines(dialog.FileName,
                         new[] { "Log ID,Date,Request ID,Equipment ID,Handled By,Transaction" }.Concat(lines));
                     MessageBox.Show("Transaction logs exported.", "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);

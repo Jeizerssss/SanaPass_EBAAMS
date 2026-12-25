@@ -61,6 +61,7 @@ namespace SanaPass_EBAAMS.Forms
             _employeeID = employeeID;
 
             btnEquipment.Text = "Equipment";
+            btnDashboard.Text = "Home";
             Theme.Shell(this, pnlSideBar, panelContainer, pictureBox1, lblSystemName,
                 new[] { btnDashboard, btnRequests, btnEquipment, btnPaymentHistories, btnFines, btnMaintenance },
                 new[] { btnProfile, btnLogout });
@@ -83,6 +84,14 @@ namespace SanaPass_EBAAMS.Forms
             _currentUser =
                 currentUser
                 ?? throw new ArgumentNullException(nameof(currentUser));
+
+            string initials = string.Concat(new[] { _currentUser.uFName, _currentUser.uLName }
+                .Where(part => !string.IsNullOrWhiteSpace(part))
+                .Select(part => part.Trim().Substring(0, 1).ToUpper()));
+            Modern.Sidebar(initials, btnProfile,
+                (btnDashboard, "\uE80F"), (btnRequests, "\uE8FD"), (btnEquipment, "\uE7F8"),
+                (btnPaymentHistories, "\uE8C7"), (btnFines, "\uE7BA"), (btnMaintenance, "\uE90F"),
+                (btnLogout, "\uF3B1"));
         }
 
         private void SSUI_Load(object sender, EventArgs e)
@@ -90,7 +99,7 @@ namespace SanaPass_EBAAMS.Forms
             if (_currentUser != null)
             {
                 string displayName = !string.IsNullOrEmpty(_currentUser.username) ? _currentUser.username : "Admin";
-                btnProfile.Text = $"Profile ({displayName})";
+                btnProfile.Text = displayName;
             }
             else
             {
@@ -105,7 +114,7 @@ namespace SanaPass_EBAAMS.Forms
                     NavigationButtonHelper.HighlightButton(
                         _navigationButtons,
                         btnDashboard);
-                    SwitchUserControl(new ADashboard(_reportService, false));
+                    ShowHome();
                 }
                 catch (Exception ex)
                 {
@@ -123,9 +132,31 @@ namespace SanaPass_EBAAMS.Forms
 
             panelContainer.Controls.Clear();
             userControl.Dock = DockStyle.Fill;
-            Theme.Minimal(userControl);
+            // The home page draws itself; other screens are restyled to match it.
+            if (!(userControl is StaffHome))
+            {
+                Theme.Minimal(userControl);
+                Modern.Restyle(userControl);
+            }
             panelContainer.Controls.Add(userControl);
             userControl.BringToFront();
+        }
+
+        private void ShowHome()
+        {
+            var home = new StaffHome(_currentUser.uFName);
+            // Deferred so the home page is not removed while it is still handling the click.
+            home.RequestsRequested += status => BeginInvoke((Action)(() => ShowRequests(status)));
+            home.FinesRequested += () => BeginInvoke((Action)(() => btnFines_Click(this, EventArgs.Empty)));
+            SwitchUserControl(home);
+        }
+
+        private void ShowRequests(string status)
+        {
+            NavigationButtonHelper.HighlightButton(_navigationButtons, btnRequests);
+            var requests = new BorrowRequests(_requestService, _borrowService, _employeeID, false);
+            SwitchUserControl(requests);
+            requests.ShowStatus(status);
         }
 
         private void btnEquipment_Click(object sender, EventArgs e)
@@ -194,7 +225,7 @@ namespace SanaPass_EBAAMS.Forms
                 _navigationButtons,
                 btnDashboard);
 
-            SwitchUserControl(new ADashboard(_reportService, false));
+            ShowHome();
         }
     }
 }

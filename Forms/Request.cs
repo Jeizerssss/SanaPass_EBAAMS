@@ -103,6 +103,12 @@ namespace SanaPass_EBAAMS.Forms
                 name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
+        // Opens the list already narrowed to one status.
+        public void ShowStatus(string status)
+        {
+            cmbAFilterStatus.SelectedItem = status;
+        }
+
         private void BorrowRequests_Load(object sender, EventArgs e)
         {
             if (_requestService != null)

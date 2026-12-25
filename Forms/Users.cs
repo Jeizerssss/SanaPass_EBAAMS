@@ -49,6 +49,16 @@ namespace SanaPass_EBAAMS.Forms
             Theme.Button(btnManageUser, false);
             Theme.Placeholder(txtBoxUsersSearch, "Enter search");
 
+            // Short columns give up room so emails and numbers can be read.
+            foreach (var (column, weight) in new[]
+            {
+                ("userID", 40), ("username", 110), ("uFName", 95), ("uLName", 95),
+                ("uEmail", 160), ("uContactNumber", 125), ("uRole", 75), ("uStatus", 70)
+            })
+            {
+                dgvUsers.Columns[column].FillWeight = weight;
+            }
+
             LoadUsers();
         }
 
@@ -134,7 +144,7 @@ namespace SanaPass_EBAAMS.Forms
             dgvUsers.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "uRole",
-                DataPropertyName = "uRole",
+                DataPropertyName = "RoleDisplay",
                 HeaderText = "Role",
                 Width = 100,
                 ReadOnly = true
@@ -165,14 +175,38 @@ namespace SanaPass_EBAAMS.Forms
                 return;
             }
 
-            MessageBox.Show(
-                $"User ID: {user.userID}\nUsername: {user.username}\n" +
-                $"Name: {user.uFName} {user.uLName}\n" +
-                $"Email: {user.EmailDisplay}\nContact: {user.ContactDisplay}\n" +
-                $"Role: {user.uRole}",
-                "User Details",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+            ShowDetails(user);
+        }
+
+        private void ShowDetails(User user)
+        {
+            using (var dialog = BuildDetails(user))
+            {
+                dialog.ShowDialog(this);
+            }
+        }
+
+        private static Form BuildDetails(User user)
+        {
+            var dialog = new Form { Text = "User Details" };
+            var close = new Button { Text = "Close", DialogResult = DialogResult.Cancel };
+            string name = string.Join(" ", new[] { user.uFName, user.uMName, user.uLName }
+                .Where(part => !string.IsNullOrWhiteSpace(part)));
+
+            Theme.Dialog(dialog, "USER DETAILS",
+                new (string, Control)[]
+                {
+                    ("User ID", new Label { Text = user.userID.ToString() }),
+                    ("Username", new Label { Text = user.username }),
+                    ("Name", new Label { Text = name }),
+                    ("Email", new Label { Text = user.EmailDisplay }),
+                    ("Contact number", new Label { Text = user.ContactDisplay }),
+                    ("Role", new Label { Text = user.RoleDisplay }),
+                    ("Status", new Label { Text = user.uStatus })
+                },
+                close);
+            dialog.CancelButton = close;
+            return dialog;
         }
 
         private void btnAddUser_Click(object sender, EventArgs e)
@@ -199,8 +233,19 @@ namespace SanaPass_EBAAMS.Forms
             {
                 _users = _userRepository.getAll().ToList();
 
+                var positions = new EmployeeRepository(new MySqlConnectionFactory())
+                    .getAll()
+                    .GroupBy(employee => employee.userID)
+                    .ToDictionary(group => group.Key, group => group.First().ePosition);
+
+                foreach (var user in _users)
+                {
+                    positions.TryGetValue(user.userID, out string position);
+                    user.RoleDisplay = user.RoleName(position);
+                }
+
                 var roles = _users
-                    .Select(user => user.uRole)
+                    .Select(user => user.RoleDisplay)
                     .Where(role => !string.IsNullOrWhiteSpace(role))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .OrderBy(role => role)
@@ -257,7 +302,7 @@ namespace SanaPass_EBAAMS.Forms
                      user.userID.ToString().Contains(search)) &&
                     (string.IsNullOrEmpty(selectedRole) ||
                      selectedRole == "All Roles" ||
-                     user.uRole == selectedRole))
+                     user.RoleDisplay == selectedRole))
                 .ToList();
 
             dgvUsers.DataSource = filtered;
